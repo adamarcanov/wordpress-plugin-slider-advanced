@@ -590,66 +590,64 @@ class InfiniteSlider {
 }
 
 // Inicjalizacja wszystkich sliderów na stronie
-document.addEventListener('DOMContentLoaded', () => {
-    const sliders = document.querySelectorAll('.off-slider');
+const sliders = document.querySelectorAll('.off-slider');
+
+sliders.forEach((slider, i) => {
+    const sliderId = slider.getAttribute('slider-id');
+    if (!sliderId) return;
+
+    let options = {};
     
-    sliders.forEach((slider, i) => {
-        const sliderId = slider.getAttribute('slider-id');
-        if (!sliderId) return;
+    // Sprawdź opcje z klas CSS
+    if (slider.classList.contains('off-slider--infinite-loop')) {
+        options.infinite = true;
+    }
+    
+    if (slider.classList.contains('off-slider--moving-by-steps')) {
+        options.steps = true;
+    }
+    
+    if (slider.classList.contains('off-slider--animating')) {
+        options.animating = { x: i % 2 == 0 ? 0.5 : -0.5 };
+        options.startPosition = i % 2 == 0 ? { x: -400 } : undefined;
+    }
 
-        let options = {};
-        
-        // Sprawdź opcje z klas CSS
-        if (slider.classList.contains('off-slider--infinite-loop')) {
-            options.infinite = true;
+    // Pobierz konfigurację z data-config (nowe opcje z panelu WordPress)
+    const configData = slider.getAttribute('data-config');
+    let config = {};
+    if (configData) {
+        try {
+            config = JSON.parse(configData);
+        } catch (e) {
+            console.warn('Invalid slider config JSON:', configData);
         }
-        
-        if (slider.classList.contains('off-slider--moving-by-steps')) {
-            options.steps = true;
-        }
-        
-        if (slider.classList.contains('off-slider--animating')) {
-            options.animating = { x: i % 2 == 0 ? 0.5 : -0.5 };
-            options.startPosition = i % 2 == 0 ? { x: -400 } : undefined;
-        }
+    }
 
-        // Pobierz konfigurację z data-config (nowe opcje z panelu WordPress)
-        const configData = slider.getAttribute('data-config');
-        let config = {};
-        if (configData) {
-            try {
-                config = JSON.parse(configData);
-            } catch (e) {
-                console.warn('Invalid slider config JSON:', configData);
-            }
-        }
+    // Utwórz instancję slidera
+    const sliderInstance = new InfiniteSlider(slider, options);
+    
+    // Dodaj do globalnego obiektu dla dostępu z zewnątrz
+    if (!window.offSliders) {
+        window.offSliders = {};
+    }
+    window.offSliders[sliderId] = sliderInstance;
 
-        // Utwórz instancję slidera
-        const sliderInstance = new InfiniteSlider(slider, options);
-        
-        // Dodaj do globalnego obiektu dla dostępu z zewnątrz
-        if (!window.offSliders) {
-            window.offSliders = {};
+    // Auto-start funkcji na podstawie konfiguracji
+    setTimeout(() => {
+        if (config.autoSlideshow && config.autoSlideshow.enabled) {
+            console.log(`🎭 Auto-starting slideshow for ${sliderId}:`, config.autoSlideshow);
+            sliderInstance.startSlideshow(
+                config.autoSlideshow.direction, 
+                config.autoSlideshow.interval
+            );
+        } else if (config.autoAnimation && config.autoAnimation.enabled) {
+            console.log(`🎬 Auto-starting animation for ${sliderId}:`, config.autoAnimation);
+            sliderInstance.startAutoAnimation(
+                config.autoAnimation.direction, 
+                config.autoAnimation.speed
+            );
         }
-        window.offSliders[sliderId] = sliderInstance;
-
-        // Auto-start funkcji na podstawie konfiguracji
-        setTimeout(() => {
-            if (config.autoSlideshow && config.autoSlideshow.enabled) {
-                console.log(`🎭 Auto-starting slideshow for ${sliderId}:`, config.autoSlideshow);
-                sliderInstance.startSlideshow(
-                    config.autoSlideshow.direction, 
-                    config.autoSlideshow.interval
-                );
-            } else if (config.autoAnimation && config.autoAnimation.enabled) {
-                console.log(`🎬 Auto-starting animation for ${sliderId}:`, config.autoAnimation);
-                sliderInstance.startAutoAnimation(
-                    config.autoAnimation.direction, 
-                    config.autoAnimation.speed
-                );
-            }
-        }, 500); // Małe opóźnienie żeby slider się w pełni zainicjalizował
-    });
+    }, 500); // Małe opóźnienie żeby slider się w pełni zainicjalizował
 });
 
 // API dla zewnętrznych skryptów
