@@ -93,7 +93,7 @@ registerBlockType( name, {
             setAttributes({ 
                 sliderOptions: JSON.stringify({
                     isInfiniteLoop: {
-                        active: false,
+                        active: true,
                         name: __( 'Infinite Loop' ),
                         className: 'off-slider--infinite-loop'
                     },
@@ -103,7 +103,7 @@ registerBlockType( name, {
                     //     className: 'off-slider--animating'
                     // },
                     // isMovingBySteps: {
-                    //     active: false,
+                    //     active: true,
                     //     name: __( 'Moving by steps' ),
                     //     className: 'off-slider--moving-by-steps'
                     // }
