@@ -1,0 +1,15 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 2,
+	"name": "offactory/slider-navigation-next",
+	"version": "0.1.0",
+	"title": "OFFactory Slider Navigation Next",
+	"category": "widgets",
+	"description": "",
+	"supports": {
+		"html": false
+	},
+	"textdomain": "off-slider-navigation-next",
+	
+	"editorScript": "file:./index.js"
+}

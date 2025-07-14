@@ -1,0 +1,443 @@
+import { parse, registerBlockType } from '@wordpress/blocks';
+import { useBlockProps, useInnerBlocksProps, InspectorControls, HeightControl } from '@wordpress/block-editor';
+import { PanelBody, Button, TextControl, CheckboxControl, RangeControl, SelectControl, __experimentalInputControl as InputControl } from '@wordpress/components';  
+import { __ } from '@wordpress/i18n';
+import { select, dispatch } from '@wordpress/data';
+
+const { keys } = Object
+
+import { icoSlider } from '../../lib/icons.jsx'
+
+import './style.scss';
+import './admin.scss';
+
+import { name } from './block.json'
+
+registerBlockType( name, {
+	icon: icoSlider,
+
+    attributes: {
+        style: {
+            type: 'string',
+            default: '{}'
+        },
+        spacing: {
+            type: 'string',
+        },
+        sliderOptions: {
+            type: 'string',
+            default: '{}'
+        },
+        sliderId: {
+            type: 'string'
+        },
+        timeStamp: {
+            type: 'number'
+        },
+        // Nowe atrybuty dla Auto-Slideshow
+        autoSlideshow: {
+            type: 'object',
+            default: {
+                enabled: false,
+                direction: 1, // 1 = right, -1 = left
+                interval: 3000 // ms
+            }
+        },
+        // Nowe atrybuty dla Auto-Animacji
+        autoAnimation: {
+            type: 'object',
+            default: {
+                enabled: false,
+                direction: 1, // 1 = right, -1 = left
+                speed: 50 // px/s
+            }
+        }
+    },
+
+    providesContext: {
+        "style": "style"
+    },
+
+    edit(props) {
+        const { attributes, setAttributes, clientId } = props
+        const { sliderOptions, sliderId, spacing, autoSlideshow, autoAnimation } = attributes
+        const { getBlocksByClientId } = select('core/block-editor')
+        const { updateBlockAttributes } = dispatch('core/block-editor')
+
+        const style = JSON.parse( attributes.style )
+        if ( style.height && style.height.indexOf('px') > -1 ) style.minHeight = style.height ? style.height : null
+        if ( style.width && style.width.indexOf('px') > -1 ) style.minWidth = style.width ? style.width : null
+        
+        style.paddingLeft = spacing ? spacing : null
+        style.paddingRight = spacing ? spacing : null
+        style.spacing = null
+        keys(style).forEach( key => !style[key] && delete style[key] )
+
+        // set default width
+        const defaultWidth = null
+        if ( !style.width ) {
+            style.width = defaultWidth
+            setAttributes({ style: JSON.stringify(style) })
+        }
+
+        // add slider ID
+        if ( !sliderId ) setAttributes({ sliderId: `slider-${parseInt(Date.now() / Math.random())}` })
+        
+        // pass attributes to children
+        const blocksByClientId = getBlocksByClientId(clientId)[0]
+        const children = blocksByClientId ? blocksByClientId.innerBlocks : null;
+        if ( children && children.length > 0 ) children.forEach( child => updateBlockAttributes(child.clientId, { style: JSON.stringify(style) } ));
+
+        // set default slider options
+        if ( sliderOptions.length == 2 ) {
+            setAttributes({ 
+                sliderOptions: JSON.stringify({
+                    isInfiniteLoop: {
+                        active: false,
+                        name: __( 'Infinite Loop' ),
+                        className: 'off-slider--infinite-loop'
+                    },
+                    // isAnimating: {
+                    //     active: false,
+                    //     name: __( 'Animating' ),
+                    //     className: 'off-slider--animating'
+                    // },
+                    // isMovingBySteps: {
+                    //     active: false,
+                    //     name: __( 'Moving by steps' ),
+                    //     className: 'off-slider--moving-by-steps'
+                    // }
+                }) 
+            })
+        }
+
+        const parsedSliderOptions = JSON.parse(sliderOptions)
+
+        // useInnerBlocksProps setup
+        const blockProps = useBlockProps();
+        const innerBlocksProps = useInnerBlocksProps({}, {
+            allowedBlocks: [ 'offactory/slider-element' ],
+            renderAppender: () => null // Usuwamy appender z głównego kontenera
+        });
+
+        return (
+            <>
+                <InspectorControls>
+                    <PanelBody title={ __( 'Slider Settings' ) }>
+                        <TextControl
+                            label={ __( 'Slider ID' ) }
+                            className="text-control-custom"
+                            value={ sliderId }
+                            onChange={ sliderId => {
+                                if (sliderId.length > 0) sliderId = encodeURIComponent( 
+                                    sliderId
+                                        .replace(/(&nbsp;)|[-]/g, ' ')
+                                        .replace(/\s+/g, '-')
+                                        .replace(/[^a-zA-Z0-9-]/g, '')
+                                        .toLowerCase() 
+                                    )
+
+                                setAttributes({ sliderId })
+                            } }
+                            placeholder="change slider ID"
+                        />
+
+                        <Button
+                            onClick={ () => { setAttributes({ sliderId: `slider-${parseInt(Date.now() / Math.random())}` }) } }
+                            disabled={ false }
+                            isSmall
+                            isDefault
+                            className="components-range-control__reset"
+                        >
+                            { __( 'Set random slider ID' ) }
+                        </Button>
+                    </PanelBody>
+
+                    <PanelBody title={ __( 'Slider Options' ) }>
+                        { keys( parsedSliderOptions ).map( key => <CheckboxControl
+                            key={ key }
+                            label={ parsedSliderOptions[key]['name'] }
+                            checked={ parsedSliderOptions[key]['active'] }
+                            onChange={ () => {
+                                parsedSliderOptions[key]['active'] = !parsedSliderOptions[key]['active']
+
+                                setAttributes({ 
+                                    sliderOptions: JSON.stringify( parsedSliderOptions ),
+                                    timeStamp: Date.now()
+                                })
+                            }}
+                        /> )}
+                    </PanelBody>
+
+                    <PanelBody title={ __( 'Auto-Slideshow' ) } initialOpen={ false }>
+                        <CheckboxControl
+                            label={ __( 'Enable Auto-Slideshow' ) }
+                            checked={ autoSlideshow.enabled }
+                            onChange={ enabled => {
+                                setAttributes({ 
+                                    autoSlideshow: { ...autoSlideshow, enabled },
+                                    // Wyłącz auto-animację jeśli włączamy slideshow
+                                    autoAnimation: enabled ? { ...autoAnimation, enabled: false } : autoAnimation
+                                })
+                            }}
+                        />
+
+                        { autoSlideshow.enabled && (
+                            <>
+                                <SelectControl
+                                    label={ __( 'Direction' ) }
+                                    value={ autoSlideshow.direction }
+                                    options={ [
+                                        { label: __( 'Right →' ), value: 1 },
+                                        { label: __( 'Left ←' ), value: -1 }
+                                    ] }
+                                    onChange={ direction => {
+                                        setAttributes({ 
+                                            autoSlideshow: { ...autoSlideshow, direction: parseInt(direction) }
+                                        })
+                                    }}
+                                />
+
+                                <RangeControl
+                                    label={ __( 'Interval (seconds)' ) }
+                                    value={ autoSlideshow.interval / 1000 }
+                                    onChange={ seconds => {
+                                        setAttributes({ 
+                                            autoSlideshow: { ...autoSlideshow, interval: seconds * 1000 }
+                                        })
+                                    }}
+                                    min={ 1 }
+                                    max={ 10 }
+                                    step={ 0.5 }
+                                />
+
+                                <div style={{ marginTop: '10px', fontSize: '12px', color: '#666' }}>
+                                    { __( 'Current interval:' ) } { (autoSlideshow.interval / 1000).toFixed(1) }s
+                                </div>
+                            </>
+                        )}
+                    </PanelBody>
+
+                    <PanelBody title={ __( 'Auto-Animation' ) } initialOpen={ false }>
+                        <CheckboxControl
+                            label={ __( 'Enable Auto-Animation' ) }
+                            checked={ autoAnimation.enabled }
+                            onChange={ enabled => {
+                                setAttributes({ 
+                                    autoAnimation: { ...autoAnimation, enabled },
+                                    // Wyłącz slideshow jeśli włączamy auto-animację
+                                    autoSlideshow: enabled ? { ...autoSlideshow, enabled: false } : autoSlideshow
+                                })
+                            }}
+                        />
+
+                        { autoAnimation.enabled && (
+                            <>
+                                <SelectControl
+                                    label={ __( 'Direction' ) }
+                                    value={ autoAnimation.direction }
+                                    options={ [
+                                        { label: __( 'Right →' ), value: 1 },
+                                        { label: __( 'Left ←' ), value: -1 }
+                                    ] }
+                                    onChange={ direction => {
+                                        setAttributes({ 
+                                            autoAnimation: { ...autoAnimation, direction: parseInt(direction) }
+                                        })
+                                    }}
+                                />
+
+                                <RangeControl
+                                    label={ __( 'Speed (px/s)' ) }
+                                    value={ autoAnimation.speed }
+                                    onChange={ speed => {
+                                        setAttributes({ 
+                                            autoAnimation: { ...autoAnimation, speed }
+                                        })
+                                    }}
+                                    min={ 10 }
+                                    max={ 200 }
+                                    step={ 5 }
+                                />
+
+                                <div style={{ marginTop: '10px', fontSize: '12px', color: '#666' }}>
+                                    { __( 'Current speed:' ) } { autoAnimation.speed }px/s
+                                </div>
+                            </>
+                        )}
+                    </PanelBody>
+
+                    <PanelBody title={ __( 'Slide Dimensions' ) }>
+                        <div style={{ paddingBottom: '15px' }}>
+                            <HeightControl
+                                label={ __( 'Each slide - width') }
+                                onChange={ width => {
+                                    style.width = width.replace(/[%]|(vh)/g, 'vw')
+                                    setAttributes({ style: JSON.stringify(style) })
+                                }}
+                                value={ style.width }
+                            />
+                            <Button
+                                onClick={ () => {
+                                    style.width = defaultWidth
+                                    setAttributes({ style: JSON.stringify(style) }) 
+                                }}
+                                disabled={ false }
+                                isSmall
+                                isDefault
+                            >
+                                { __( 'Reset width' ) }
+                            </Button>
+                        </div>
+
+                        <div style={{ paddingBottom: '15px' }}>
+                            <HeightControl
+                                label={ __( 'Each slide - min width') }
+                                onChange={ width => {
+                                    style.minWidth = width.replace(/[%]|(vh)/g, 'vw')
+                                    setAttributes({ style: JSON.stringify(style) })
+                                }}
+                                value={ style.minWidth }
+                            />
+                            <Button
+                                onClick={ () => {
+                                    style.minWidth = null
+                                    setAttributes({ style: JSON.stringify(style) }) 
+                                }}
+                                disabled={ false }
+                                isSmall
+                                isDefault
+                            >
+                                { __( 'Reset min width' ) }
+                            </Button>
+                        </div>
+
+                        <div style={{ paddingBottom: '15px' }}>
+                            <HeightControl
+                                label={ __( 'Each slide - height') }
+                                onChange={ height => {
+                                    style.height = height.replace(/[%]|(vw)/g, 'vh')
+                                    setAttributes({ style: JSON.stringify(style) })
+                                }}
+                                value={ style.height }
+                                __experimentalUseCustomUnits={ true }
+                            />
+                            <Button
+                                onClick={ () => {
+                                    style.height = null
+                                    setAttributes({ style: JSON.stringify(style) }) 
+                                }}
+                                disabled={ false }
+                                isSmall
+                                isDefault
+                            >
+                                { __( 'Reset height' ) }
+                            </Button>
+                        </div>
+
+                        <div style={{ paddingBottom: '15px' }}>
+                            <HeightControl
+                                label={ __( 'Each slide - min height') }
+                                onChange={ height => {
+                                    style.minHeight = height.replace(/[%]|(vw)/g, 'vh')
+                                    setAttributes({ style: JSON.stringify(style) })
+                                }}
+                                value={ style.minHeight }
+                            />
+                            <Button
+                                onClick={ () => {
+                                    style.minHeight = null
+                                    setAttributes({ style: JSON.stringify(style) }) 
+                                }}
+                                disabled={ false }
+                                isSmall
+                                isDefault
+                            >
+                                { __( 'Reset min height' ) }
+                            </Button>
+                        </div>
+                    </PanelBody>
+
+                    <PanelBody title={ __( 'Spacing' ) }>
+                        <HeightControl
+                            label={ __( 'Each slide - between spacing') }
+                            onChange={ spacing => setAttributes({ spacing }) }
+                            value={ spacing }
+                        />
+                        <Button
+                            onClick={ () => setAttributes({ spacing: '' }) }
+                            disabled={ false }
+                            isSmall
+                            isDefault
+                        >
+                            { __( 'Reset spacing' ) }
+                        </Button>
+                    </PanelBody>
+                </InspectorControls>
+
+                <div { ...blockProps }>
+                    <div className="off-slider__admin">
+                        <div className="off-slider__admin__row">
+                            <div { ...innerBlocksProps } />
+                        </div>
+                        {/* Dodajemy appender na końcu */}
+                        <div style={{ 
+                            display: 'block', 
+                            width: '100%', 
+                            margin: '15px 0',
+                            textAlign: 'center'
+                        }}>
+                            <Button 
+                                isSecondary
+                                onClick={() => {
+                                    const { insertBlock } = dispatch('core/block-editor');
+                                    const newBlock = wp.blocks.createBlock('offactory/slider-element');
+                                    insertBlock(newBlock, undefined, clientId);
+                                }}
+                            >
+                                { __( 'Add Slide' ) }
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            </>
+        )
+    },
+    save({ attributes }) {
+        const { sliderOptions, sliderId, autoSlideshow, autoAnimation } = attributes
+        const parsedSliderOptions = JSON.parse(sliderOptions)
+
+        const combinedClassNames = keys(parsedSliderOptions)
+            .filter( key => {
+                // if isInfiniteLoop is false, hide isAnimating
+                if ( key === 'isAnimating' && parsedSliderOptions['isInfiniteLoop']['active'] !== true ) return
+                
+                return parsedSliderOptions[key]['active']
+            })
+            .map( key => parsedSliderOptions[key]['className'] )
+            .join(' ')
+            
+        const style = JSON.parse( attributes.style )
+        
+        // Przygotuj dane konfiguracyjne dla front-script
+        const sliderConfig = {
+            autoSlideshow,
+            autoAnimation
+        };
+
+        const innerBlocksProps = useInnerBlocksProps.save({});
+            
+        return (
+            <>
+                <div 
+                    className={ `off-slider${combinedClassNames.length > 0 ? ' ' + combinedClassNames : ''}` } 
+                    slider-id={ sliderId } 
+                    data-style={ JSON.stringify(style) }
+                    data-config={ JSON.stringify(sliderConfig) }
+                >
+                    <div className="off-slider__row" { ...innerBlocksProps }></div>
+                </div>
+            </>
+        )
+    }
+})

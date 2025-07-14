@@ -1,0 +1,15 @@
+{
+  "name": "adamarcanov/wordpress-plugin-slider",
+  "type": "wordpress-plugin",
+  "description": "Slider",
+  "homepage": "https://arcanov.com",
+  "authors": [
+    {
+      "name": "Adam Arcanov",
+      "homepage": "https://github.com/adamarcanov"
+    }
+  ],
+  "require": {
+    "php": ">=7.4"
+  }
+}
