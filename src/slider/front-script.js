@@ -473,14 +473,16 @@ class InfiniteSlider {
         const velocityStrength = Math.abs(initialVelocity);
         const direction = initialVelocity > 0 ? 1 : -1;
         
+        console.log( velocityStrength )
+
         let elementsToMove = 0;
-        if (velocityStrength > 2.0) {
+        if (velocityStrength > 14) {
             elementsToMove = 4;
-        } else if (velocityStrength > 1.5) {
+        } else if (velocityStrength > 10) {
             elementsToMove = 3;
-        } else if (velocityStrength > 1.0) {
+        } else if (velocityStrength > 6) {
             elementsToMove = 2;
-        } else if (velocityStrength > 0.3) {
+        } else if (velocityStrength > 0.2) {
             elementsToMove = 1;
         }
         
