@@ -3,6 +3,7 @@ import { useBlockProps, useInnerBlocksProps, InspectorControls, HeightControl } 
 import { PanelBody, Button, TextControl, CheckboxControl, RangeControl, SelectControl, __experimentalInputControl as InputControl } from '@wordpress/components';  
 import { __ } from '@wordpress/i18n';
 import { select, dispatch } from '@wordpress/data';
+import { useEffect } from '@wordpress/element';
 
 const { keys } = Object
 
@@ -12,6 +13,43 @@ import './style.scss';
 import './admin.scss';
 
 import { name } from './block.json'
+
+// Funkcja sprawdzająca czy slider ID już istnieje w edytorze
+const checkForDuplicateSliderIds = (currentClientId, currentSliderId) => {
+    const { getBlocks } = select('core/block-editor');
+    const allBlocks = getBlocks();
+    
+    const findSlidersRecursively = (blocks) => {
+        let sliders = [];
+        blocks.forEach(block => {
+            if (block.name === 'arcanov/slider' && block.clientId !== currentClientId) {
+                sliders.push({
+                    clientId: block.clientId,
+                    sliderId: block.attributes.sliderId
+                });
+            }
+            if (block.innerBlocks && block.innerBlocks.length > 0) {
+                sliders = sliders.concat(findSlidersRecursively(block.innerBlocks));
+            }
+        });
+        return sliders;
+    };
+    
+    const existingSliders = findSlidersRecursively(allBlocks);
+    return existingSliders.some(slider => slider.sliderId === currentSliderId);
+};
+
+// Funkcja generująca unikalne slider ID
+const generateUniqueSliderID = (currentClientId) => {
+    let newId;
+    let attempts = 0;
+    do {
+        newId = `slider-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+        attempts++;
+    } while (checkForDuplicateSliderIds(currentClientId, newId) && attempts < 10);
+    
+    return newId;
+};
 
 registerBlockType( name, {
 	icon: icoSlider,
@@ -80,8 +118,21 @@ registerBlockType( name, {
             setAttributes({ style: JSON.stringify(style) })
         }
 
-        // add slider ID
-        if ( !sliderId ) setAttributes({ sliderId: `slider-${parseInt(Date.now() / Math.random())}` })
+        // Sprawdzenie i generowanie unikalnego slider ID
+        useEffect(() => {
+            if (!sliderId) {
+                // Brak slider ID - wygeneruj nowe
+                const newId = generateUniqueSliderID(clientId);
+                setAttributes({ sliderId: newId });
+            } else if (checkForDuplicateSliderIds(clientId, sliderId)) {
+                // Duplikat znaleziony - wygeneruj nowe unikalne ID
+                const newId = generateUniqueSliderID(clientId);
+                setAttributes({ sliderId: newId });
+                
+                // Pokaż ostrzeżenie w konsoli
+                console.warn(`🔄 Wykryto duplikat slider-id "${sliderId}", zmieniono na "${newId}"`);
+            }
+        }, [sliderId, clientId]);
         
         // pass attributes to children
         const blocksByClientId = getBlocksByClientId(clientId)[0]
@@ -143,14 +194,31 @@ registerBlockType( name, {
                         />
 
                         <Button
-                            onClick={ () => { setAttributes({ sliderId: `slider-${parseInt(Date.now() / Math.random())}` }) } }
+                            onClick={ () => { 
+                                const newId = generateUniqueSliderID(clientId);
+                                setAttributes({ sliderId: newId });
+                            } }
                             disabled={ false }
                             isSmall
                             isDefault
                             className="components-range-control__reset"
                         >
-                            { __( 'Set random slider ID' ) }
+                            { __( 'Generate unique slider ID' ) }
                         </Button>
+
+                        {/* Pokaż ostrzeżenie jeśli wykryto duplikat */}
+                        {sliderId && checkForDuplicateSliderIds(clientId, sliderId) && (
+                            <div style={{
+                                marginTop: '10px',
+                                padding: '8px',
+                                backgroundColor: '#fff3cd',
+                                border: '1px solid #ffeaa7',
+                                borderRadius: '4px',
+                                fontSize: '12px'
+                            }}>
+                                ⚠️ { __('Duplicate slider ID detected! Click "Generate unique slider ID" to fix.') }
+                            </div>
+                        )}
                     </PanelBody>
 
                     <PanelBody title={ __( 'Slider Options' ) }>

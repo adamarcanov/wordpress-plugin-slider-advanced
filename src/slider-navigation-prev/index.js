@@ -55,6 +55,9 @@ registerBlockType( metadata.name, {
             templateLock: false
         });
 
+        // Sprawdź czy jest połączony ze sliderem
+        const isConnected = bindedSlider && bindedSlider.toLowerCase() !== 'none';
+
         return (
             <>
                 <InspectorControls>
@@ -78,16 +81,31 @@ registerBlockType( metadata.name, {
                             }}
                         />
 
-                        { bindedSlider && (
+                        { isConnected && (
                             <div style={{ 
                                 marginTop: '10px', 
                                 padding: '10px', 
-                                background: '#f0f0f0', 
+                                background: '#ffe8e8', 
                                 borderRadius: '4px',
-                                fontSize: '12px'
+                                fontSize: '12px',
+                                border: '1px solid #d63638'
                             }}>
                                 <strong>{ __( 'Connected to:' ) }</strong> { bindedSlider }<br />
                                 <em>{ __( 'This button will move the slider to the previous slide.' ) }</em>
+                            </div>
+                        )}
+
+                        { !isConnected && (
+                            <div style={{ 
+                                marginTop: '10px', 
+                                padding: '10px', 
+                                background: '#fff3cd', 
+                                borderRadius: '4px',
+                                fontSize: '12px',
+                                border: '1px solid #ffc107'
+                            }}>
+                                <strong>⚠️ { __( 'Not connected' ) }</strong><br />
+                                <em>{ __( 'This button needs to be connected to a slider to work.' ) }</em>
                             </div>
                         )}
                     </PanelBody>
@@ -95,24 +113,49 @@ registerBlockType( metadata.name, {
 
                 <div { ...blockProps }>
                     <div style={{ 
-                        border: '2px dashed #d63638', 
+                        border: isConnected ? '2px dashed #d63638' : '2px dashed #dc3545', 
                         borderRadius: '4px', 
                         padding: '10px',
-                        position: 'relative'
+                        position: 'relative',
+                        backgroundColor: isConnected ? 'transparent' : '#fff5f5'
                     }}>
                         <div style={{
                             position: 'absolute',
                             top: '-8px',
                             left: '10px',
-                            background: '#d63638',
+                            background: isConnected ? '#d63638' : '#dc3545',
                             color: 'white',
                             padding: '2px 8px',
                             fontSize: '10px',
                             borderRadius: '2px'
                         }}>
-                            { __( 'PREV BUTTON' ) }
+                            { isConnected ? __( 'PREV BUTTON' ) : __( 'PREV BUTTON - NOT CONNECTED' ) }
                         </div>
-                        <div { ...innerBlocksProps } />
+
+                        {/* Pokazuj ostrzeżenie gdy nie jest połączony */}
+                        { !isConnected && (
+                            <div style={{
+                                position: 'absolute',
+                                top: '50%',
+                                left: '50%',
+                                transform: 'translate(-50%, -50%)',
+                                background: 'rgba(220, 53, 69, 0.9)',
+                                color: 'white',
+                                padding: '8px 12px',
+                                borderRadius: '4px',
+                                fontSize: '11px',
+                                fontWeight: 'bold',
+                                zIndex: 10,
+                                textAlign: 'center',
+                                whiteSpace: 'nowrap'
+                            }}>
+                                ⚠️ { __( 'Connect to slider' ) }
+                            </div>
+                        )}
+
+                        <div { ...innerBlocksProps } style={{ 
+                            opacity: isConnected ? 1 : 0.6 
+                        }} />
                     </div>
                 </div>
             </>
