@@ -237,7 +237,7 @@ registerBlockType( name, {
                         /> )}
                     </PanelBody>
 
-                    <PanelBody title={ __( 'Auto-Slideshow' ) } initialOpen={ false }>
+                    <PanelBody title={ __( 'Auto-Slideshow' ) } initialOpen={ true }>
                         <CheckboxControl
                             label={ __( 'Enable Auto-Slideshow' ) }
                             checked={ autoSlideshow.enabled }
@@ -286,7 +286,7 @@ registerBlockType( name, {
                         )}
                     </PanelBody>
 
-                    <PanelBody title={ __( 'Auto-Animation' ) } initialOpen={ false }>
+                    <PanelBody title={ __( 'Auto-Animation' ) } initialOpen={ true }>
                         <CheckboxControl
                             label={ __( 'Enable Auto-Animation' ) }
                             checked={ autoAnimation.enabled }

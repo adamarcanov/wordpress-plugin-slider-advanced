@@ -53,19 +53,28 @@ class InfiniteSlider {
         this.lastPositions = [];
         this.maxHistoryLength = 5;
         
+        // Wheel scroll properties
+        this.isWheelScrolling = false;
+        this.wheelAccumulator = 0;
+        this.wheelThreshold = 50; // Próg akumulacji dla wheel eventu
+        this.wheelTimeout = null;
+        this.wheelDebounceTime = 150; // ms
+        
         // Opcje z WordPress
         this.options = {
             infinite: options.infinite || false,
             steps: options.steps || false,
             animating: options.animating || false,
             startPosition: options.startPosition || null,
-            direction: options.direction || 'horizontal' // 'horizontal' lub 'vertical'
+            direction: options.direction || 'horizontal', // 'horizontal' lub 'vertical'
+            enableWheelScroll: options.enableWheelScroll !== false // domyślnie włączone
         };
 
         this.init();
         this.setupEventListeners();
         this.setupNavigationListeners();
         this.setupKeyboardListeners();
+        this.setupWheelListeners(); // Nowa metoda dla wheel scroll
         window.addEventListener('resize', () => this.handleResize());
     }
 
@@ -146,6 +155,92 @@ class InfiniteSlider {
         } else if (direction === 'left' && this.track.firstElementChild) {
             this.track.removeChild(this.track.firstElementChild);
         }
+    }
+
+    // NOWA METODA: Obsługa wheel scroll
+    setupWheelListeners() {
+        if (!this.options.enableWheelScroll) return;
+        
+        this.container.addEventListener('wheel', (e) => {
+            this.handleWheelScroll(e);
+        }, { passive: false });
+    }
+
+    handleWheelScroll(e) {
+        const deltaX = e.deltaX;
+        const deltaY = e.deltaY;
+        
+        // Sprawdź czy to poziomy scroll i czy slider obsługuje poziome ruchy
+        const isHorizontalScroll = Math.abs(deltaX) > Math.abs(deltaY);
+        const isSliderHorizontal = this.options.direction === 'horizontal';
+        
+        // Obsługuj tylko poziomy scroll dla poziomych sliderów
+        if (!isHorizontalScroll || !isSliderHorizontal) {
+            return; // Pozwól na normalny scroll strony
+        }
+        
+        // Zatrzymaj auto-animacje jeśli są aktywne
+        if (this.isSlideshow) {
+            this.pauseSlideshow();
+        }
+        if (this.isAutoAnimating) {
+            this.pauseAutoAnimation();
+        }
+        
+        // Blokuj domyślne zachowanie tylko dla poziomego scroll
+        e.preventDefault();
+        
+        // Akumuluj wartości scroll dla płynniejszego działania
+        this.wheelAccumulator += deltaX;
+        
+        // Oznacz że jesteśmy w trakcie wheel scroll
+        this.isWheelScrolling = true;
+        
+        // Zastosuj natychmiastowy ruch (mniejsza wartość dla płynności)
+        const sensitivity = 0.8; // Zmniejsz jeśli za szybko, zwiększ jeśli za wolno
+        const movement = deltaX * sensitivity;
+        
+        this.currentOffset -= movement; // Odwrócony kierunek (naturalne scrollowanie)
+        this.checkAndAddElements();
+        this.updateTransform();
+        
+        // Resetuj timeout dla końca wheel scroll
+        if (this.wheelTimeout) {
+            clearTimeout(this.wheelTimeout);
+        }
+        
+        this.wheelTimeout = setTimeout(() => {
+            this.endWheelScroll();
+        }, this.wheelDebounceTime);
+    }
+
+    endWheelScroll() {
+        if (!this.isWheelScrolling) return;
+        
+        this.isWheelScrolling = false;
+        
+        // Sprawdź czy akumulator przekroczył próg dla momentum
+        const accumulatedMovement = Math.abs(this.wheelAccumulator);
+        
+        if (accumulatedMovement > this.wheelThreshold) {
+            // Użyj akumulatora do określenia prędkości momentum
+            const direction = this.wheelAccumulator > 0 ? -1 : 1; // Odwrócony dla naturalnego scroll
+            const velocity = Math.min(accumulatedMovement / 100, 8) * direction; // Ogranicz max prędkość
+            
+            this.startMomentum(velocity);
+        } else {
+            // Jeśli za mały ruch, po prostu snap do pozycji
+            this.snapToPosition();
+        }
+        
+        // Zresetuj akumulator
+        this.wheelAccumulator = 0;
+        
+        // Wznów auto-animacje po opóźnieniu
+        setTimeout(() => {
+            this.resumeAutoAnimation();
+            this.resumeSlideshow();
+        }, 100);
     }
 
     setupNavigationListeners() {
@@ -440,6 +535,14 @@ class InfiniteSlider {
     stopAllAnimations() {
         this.stopMomentum();
         this.stopAutoAnimation();
+        
+        // Zatrzymaj również wheel scroll
+        if (this.wheelTimeout) {
+            clearTimeout(this.wheelTimeout);
+            this.wheelTimeout = null;
+        }
+        this.isWheelScrolling = false;
+        this.wheelAccumulator = 0;
     }
 
     updateTransform() {
@@ -787,6 +890,24 @@ class InfiniteSlider {
     setDirectionThreshold(threshold) {
         this.dragDirectionThreshold = threshold;
     }
+
+    // NOWE METODY API dla wheel scroll
+    enableWheelScroll() {
+        this.options.enableWheelScroll = true;
+    }
+
+    disableWheelScroll() {
+        this.options.enableWheelScroll = false;
+    }
+
+    setWheelSensitivity(sensitivity) {
+        // sensitivity: 0.1 - bardzo delikatne, 1.0 - normalne, 2.0 - bardzo czułe
+        this.wheelSensitivity = Math.max(0.1, Math.min(5.0, sensitivity));
+    }
+
+    setWheelThreshold(threshold) {
+        this.wheelThreshold = Math.max(10, threshold);
+    }
 }
 
 // Inicjalizacja wszystkich sliderów na stronie
@@ -827,6 +948,9 @@ sliders.forEach((slider, i) => {
     // To oznacza że reagują tylko na poziome ruchy palcem
     // Pionowe ruchy pozwalają na normalny scroll strony
     options.direction = 'horizontal';
+
+    // Włącz wheel scroll domyślnie (można wyłączyć przez CSS klasę)
+    options.enableWheelScroll = !slider.classList.contains('arcanov-slider--no-wheel-scroll');
 
     // Utwórz instancję slidera
     const sliderInstance = new InfiniteSlider(slider, options);

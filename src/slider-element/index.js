@@ -31,14 +31,13 @@ registerBlockType( name, {
         });
 
         const innerBlocksProps = useInnerBlocksProps({}, {
-            renderAppender: () => null // Usuwamy domyślny appender
+            // renderAppender: () => null // Usuwamy domyślny appender
         });
 
         return (
-            <div { ...blockProps }>
-                <div { ...innerBlocksProps } />
+            <div { ...innerBlocksProps } { ...blockProps }>
                 {/* Dodajemy własny przycisk dodawania bloków */}
-                <div style={{ 
+                {/* <div style={{ 
                     padding: '10px', 
                     textAlign: 'center',
                     // borderTop: '1px dashed #ddd',
@@ -65,7 +64,7 @@ registerBlockType( name, {
                     >
                         { __( 'Add Content' ) }
                     </button>
-                </div>
+                </div> */}
             </div>
         )
     },
