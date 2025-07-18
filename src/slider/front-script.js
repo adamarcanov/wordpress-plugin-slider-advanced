@@ -1,7 +1,7 @@
 class InfiniteSlider {
     constructor(container, options = {}) {
         this.container = container;
-        this.track = container.querySelector('.off-slider__row');
+        this.track = container.querySelector('.arcanov-slider__row');
         this.sliderId = container.getAttribute('slider-id');
         
         // Pobierz style z data-style
@@ -144,9 +144,9 @@ class InfiniteSlider {
             navElement.addEventListener('click', (e) => {
                 e.preventDefault();
                 
-                if (navElement.classList.contains('off-slider__navigation--next')) {
+                if (navElement.classList.contains('arcanov-slider__navigation--next')) {
                     this.moveRightSmooth();
-                } else if (navElement.classList.contains('off-slider__navigation--prev')) {
+                } else if (navElement.classList.contains('arcanov-slider__navigation--prev')) {
                     this.moveLeftSmooth();
                 }
             });
@@ -592,7 +592,7 @@ class InfiniteSlider {
 }
 
 // Inicjalizacja wszystkich sliderów na stronie
-const sliders = document.querySelectorAll('.off-slider');
+const sliders = document.querySelectorAll('.arcanov-slider');
 
 sliders.forEach((slider, i) => {
     const sliderId = slider.getAttribute('slider-id');
@@ -601,15 +601,15 @@ sliders.forEach((slider, i) => {
     let options = {};
     
     // Sprawdź opcje z klas CSS
-    if (slider.classList.contains('off-slider--infinite-loop')) {
+    if (slider.classList.contains('arcanov-slider--infinite-loop')) {
         options.infinite = true;
     }
     
-    if (slider.classList.contains('off-slider--moving-by-steps')) {
+    if (slider.classList.contains('arcanov-slider--moving-by-steps')) {
         options.steps = true;
     }
     
-    if (slider.classList.contains('off-slider--animating')) {
+    if (slider.classList.contains('arcanov-slider--animating')) {
         options.animating = { x: i % 2 == 0 ? 0.5 : -0.5 };
         options.startPosition = i % 2 == 0 ? { x: -400 } : undefined;
     }
@@ -629,10 +629,10 @@ sliders.forEach((slider, i) => {
     const sliderInstance = new InfiniteSlider(slider, options);
     
     // Dodaj do globalnego obiektu dla dostępu z zewnątrz
-    if (!window.offSliders) {
-        window.offSliders = {};
+    if (!window.arcanovSliders) {
+        window.arcanovSliders = {};
     }
-    window.offSliders[sliderId] = sliderInstance;
+    window.arcanovSliders[sliderId] = sliderInstance;
 
     // Auto-start funkcji na podstawie konfiguracji
     setTimeout(() => {
@@ -653,12 +653,12 @@ sliders.forEach((slider, i) => {
 });
 
 // API dla zewnętrznych skryptów
-window.OffSliderAPI = {
+window.arcanovSliderAPI = {
     getSlider: (sliderId) => {
-        return window.offSliders ? window.offSliders[sliderId] : null;
+        return window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
     },
     
     getAllSliders: () => {
-        return window.offSliders || {};
+        return window.arcanovSliders || {};
     }
 };

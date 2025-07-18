@@ -1,14 +1,14 @@
 {
   "$schema": "https://schemas.wp.org/trunk/block.json",
   "apiVersion": 2,
-  "name": "offactory/slider-navigation-prev",
+  "name": "arcanov/slider-navigation-prev",
   "version": "0.1.0",
-  "title": "OFFactory Slider Navigation Prev",
+  "title": "Arcanov Slider Navigation Prev",
   "category": "widgets",
   "description": "",
   "supports": {
     "html": false
   },
-  "textdomain": "off-slider-navigation-prev",
+  "textdomain": "arcanov-slider-navigation-prev",
   "editorScript": "file:./index.js"
 }

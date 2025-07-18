@@ -1,16 +1,16 @@
-.wp-block-offactory-slider {
+.wp-block-arcanov-slider {
     width: 100%;
 }
 
-.off-slider__admin {
+.arcanov-slider__admin {
     display: block !important;
     // border: 1px solid rgba(30,30,30,0.2);
     background-color: #fff;
 
-    .off-slider__admin__row {
+    .arcanov-slider__admin__row {
         opacity: 1;
 
-        .wp-block-offactory-slider-element {
+        .wp-block-arcanov-slider-element {
             display: inline-block;
         }
     }
@@ -22,7 +22,7 @@
         margin: 15px 0 15px auto;
     }
 
-    .off-slider__admin__slide {
+    .arcanov-slider__admin__slide {
         margin-top: 0 !important;
 
         > div {

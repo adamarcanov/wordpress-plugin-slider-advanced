@@ -4,7 +4,7 @@ import { PanelBody, SelectControl } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import { select } from '@wordpress/data';
 
-import { icoSliderNavigation } from '../../lib/icons.jsx'
+import { icoSliderNavigation } from '../../misc/icons.jsx'
 
 import metadata from './block.json'
 
@@ -42,7 +42,7 @@ registerBlockType( metadata.name, {
         const { getBlocks } = select( 'core/block-editor' );
 
         const blockProps = useBlockProps({ 
-            className: 'off-slider__admin__navigation' 
+            className: 'arcanov-slider__admin__navigation' 
         });
 
         const innerBlocksProps = useInnerBlocksProps({}, {
@@ -122,7 +122,7 @@ registerBlockType( metadata.name, {
         const { bindedSlider } = attributes
 
         const blockProps = useBlockProps.save({
-            className: "off-slider__navigation--next",
+            className: "arcanov-slider__navigation--next",
             'for-slider': bindedSlider
         });
 

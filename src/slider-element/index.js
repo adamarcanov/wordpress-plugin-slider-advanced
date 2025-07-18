@@ -2,7 +2,7 @@ import { registerBlockType } from '@wordpress/blocks';
 import { useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
 import { __ } from '@wordpress/i18n';
 
-import { icoSliderElement } from '../../lib/icons.jsx'
+import { icoSliderElement } from '../../misc/icons.jsx'
 
 import { name } from './block.json'
 
@@ -16,7 +16,7 @@ registerBlockType( name, {
         }
     },
     
-    parent: [ 'offactory/slider' ],
+    parent: [ 'arcanov/slider' ],
 
     usesContext: ['style'],
     
@@ -26,7 +26,7 @@ registerBlockType( name, {
         const style = JSON.parse( attributes.style )
 
         const blockProps = useBlockProps({ 
-            className: 'off-slider__admin__slide', 
+            className: 'arcanov-slider__admin__slide', 
             style 
         });
 
@@ -73,7 +73,7 @@ registerBlockType( name, {
         const style = JSON.parse( attributes.style )
 
         const blockProps = useBlockProps.save({
-            className: "off-slider__slide", 
+            className: "arcanov-slider__slide", 
             style: style
         });
 

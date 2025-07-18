@@ -6,7 +6,7 @@ import { select, dispatch } from '@wordpress/data';
 
 const { keys } = Object
 
-import { icoSlider } from '../../lib/icons.jsx'
+import { icoSlider } from '../../misc/icons.jsx'
 
 import './style.scss';
 import './admin.scss';
@@ -95,17 +95,17 @@ registerBlockType( name, {
                     isInfiniteLoop: {
                         active: true,
                         name: __( 'Infinite Loop' ),
-                        className: 'off-slider--infinite-loop'
+                        className: 'arcanov-slider--infinite-loop'
                     },
                     // isAnimating: {
                     //     active: false,
                     //     name: __( 'Animating' ),
-                    //     className: 'off-slider--animating'
+                    //     className: 'arcanov-slider--animating'
                     // },
                     // isMovingBySteps: {
                     //     active: true,
                     //     name: __( 'Moving by steps' ),
-                    //     className: 'off-slider--moving-by-steps'
+                    //     className: 'arcanov-slider--moving-by-steps'
                     // }
                 }) 
             })
@@ -116,7 +116,7 @@ registerBlockType( name, {
         // useInnerBlocksProps setup
         const blockProps = useBlockProps();
         const innerBlocksProps = useInnerBlocksProps({}, {
-            allowedBlocks: [ 'offactory/slider-element' ],
+            allowedBlocks: [ 'arcanov/slider-element' ],
             renderAppender: () => null // Usuwamy appender z głównego kontenera
         });
 
@@ -376,8 +376,8 @@ registerBlockType( name, {
                 </InspectorControls>
 
                 <div { ...blockProps }>
-                    <div className="off-slider__admin">
-                        <div className="off-slider__admin__row">
+                    <div className="arcanov-slider__admin">
+                        <div className="arcanov-slider__admin__row">
                             <div { ...innerBlocksProps } />
                         </div>
                         {/* Dodajemy appender na końcu */}
@@ -391,7 +391,7 @@ registerBlockType( name, {
                                 isSecondary
                                 onClick={() => {
                                     const { insertBlock } = dispatch('core/block-editor');
-                                    const newBlock = wp.blocks.createBlock('offactory/slider-element');
+                                    const newBlock = wp.blocks.createBlock('arcanov/slider-element');
                                     insertBlock(newBlock, undefined, clientId);
                                 }}
                             >
@@ -430,12 +430,12 @@ registerBlockType( name, {
         return (
             <>
                 <div 
-                    className={ `off-slider${combinedClassNames.length > 0 ? ' ' + combinedClassNames : ''}` } 
+                    className={ `arcanov-slider${combinedClassNames.length > 0 ? ' ' + combinedClassNames : ''}` } 
                     slider-id={ sliderId } 
                     data-style={ JSON.stringify(style) }
                     data-config={ JSON.stringify(sliderConfig) }
                 >
-                    <div className="off-slider__row" { ...innerBlocksProps }></div>
+                    <div className="arcanov-slider__row" { ...innerBlocksProps }></div>
                 </div>
             </>
         )

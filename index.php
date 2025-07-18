@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name:       OFFactory Slider
+ * Plugin Name:       Arcanov Slider
  * Description:       ''
  * Requires at least: 5.8
  * Requires PHP:      7.0
@@ -8,7 +8,7 @@
  * Author:            The WordPress Contributors
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
- * Text Domain:       off-slider
+ * Text Domain:       arcanov-slider
  *
  * @package           create-block
  */
@@ -21,10 +21,10 @@
  * @see https://developer.wordpress.org/reference/functions/register_block_type/
  */
 
-function create_block_off_slider_init() {
+function create_block_arcanov_slider_init() {
 	register_block_type( __DIR__ . '/build/slider' );
 	register_block_type( __DIR__ . '/build/slider-element' );
 	register_block_type( __DIR__ . '/build/slider-navigation-next' );
 	register_block_type( __DIR__ . '/build/slider-navigation-prev' );
 }
-add_action( 'init', 'create_block_off_slider_init' );
+add_action( 'init', 'create_block_arcanov_slider_init' );

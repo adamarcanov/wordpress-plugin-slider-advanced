@@ -1,7 +1,7 @@
 {
-	"name": "off-slider",
+	"name": "arcanov-slider",
 	"version": "1.0.0",
-	"description": "OFFactory Slider",
+	"description": "Arcanov Slider",
 	"author": "Adam Arcanov",
 	"license": "GPL-2.0-or-later",
 	"main": "build/index.js",

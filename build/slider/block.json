@@ -1,15 +1,15 @@
 {
   "$schema": "https://schemas.wp.org/trunk/block.json",
   "apiVersion": 2,
-  "name": "offactory/slider",
+  "name": "arcanov/slider",
   "version": "0.1.0",
-  "title": "OFFactory Slider",
+  "title": "Arcanov Slider",
   "category": "widgets",
   "description": "",
   "supports": {
     "html": false
   },
-  "textdomain": "off-slider",
+  "textdomain": "arcanov-slider",
   "editorStyle": "file:./index.css",
   "style": "file:./style-index.css",
   "editorScript": "file:./index.js",
