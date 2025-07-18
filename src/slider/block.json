@@ -2,12 +2,14 @@
 	"$schema": "https://schemas.wp.org/trunk/block.json",
 	"apiVersion": 2,
 	"name": "arcanov/slider",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Arcanov Slider",
 	"category": "widgets",
-	"description": "",
+	"description": "Advanced slider with touch support, auto-slideshow, and wheel scroll",
+	"keywords": ["slider", "carousel", "slideshow", "gallery"],
 	"supports": {
-		"html": false
+		"html": false,
+		"align": ["wide", "full"]
 	},
 	"textdomain": "arcanov-slider",
 	
@@ -15,5 +17,45 @@
 	"style": "file:./style-index.css",
 
 	"editorScript": "file:./index.js",
-	"viewScript": [ "file:./front-script.js" ]
+	"viewScript": [ "file:./front-script.js" ],
+	
+	"attributes": {
+		"style": {
+			"type": "string",
+			"default": "{}"
+		},
+		"spacing": {
+			"type": "string"
+		},
+		"sliderId": {
+			"type": "string"
+		},
+		"timeStamp": {
+			"type": "number"
+		},
+		"isInfiniteLoop": {
+			"type": "boolean",
+			"default": true
+		},
+		"enableWheelScroll": {
+			"type": "boolean",
+			"default": true
+		},
+		"autoSlideshow": {
+			"type": "object",
+			"default": {
+				"enabled": false,
+				"direction": 1,
+				"interval": 3000
+			}
+		},
+		"autoAnimation": {
+			"type": "object",
+			"default": {
+				"enabled": false,
+				"direction": 1,
+				"speed": 50
+			}
+		}
+	}
 }

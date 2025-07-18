@@ -62,17 +62,22 @@ registerBlockType( name, {
         spacing: {
             type: 'string',
         },
-        sliderOptions: {
-            type: 'string',
-            default: '{}'
-        },
         sliderId: {
             type: 'string'
         },
         timeStamp: {
             type: 'number'
         },
-        // Nowe atrybuty dla Auto-Slideshow
+        // Uproszczone opcje slidera
+        isInfiniteLoop: {
+            type: 'boolean',
+            default: true
+        },
+        enableWheelScroll: {
+            type: 'boolean',
+            default: true
+        },
+        // Auto-Slideshow atrybuty
         autoSlideshow: {
             type: 'object',
             default: {
@@ -81,7 +86,7 @@ registerBlockType( name, {
                 interval: 3000 // ms
             }
         },
-        // Nowe atrybuty dla Auto-Animacji
+        // Auto-Animacji atrybuty
         autoAnimation: {
             type: 'object',
             default: {
@@ -98,7 +103,7 @@ registerBlockType( name, {
 
     edit(props) {
         const { attributes, setAttributes, clientId } = props
-        const { sliderOptions, sliderId, spacing, autoSlideshow, autoAnimation } = attributes
+        const { sliderId, spacing, autoSlideshow, autoAnimation, isInfiniteLoop, enableWheelScroll } = attributes
         const { getBlocksByClientId } = select('core/block-editor')
         const { updateBlockAttributes } = dispatch('core/block-editor')
 
@@ -138,31 +143,6 @@ registerBlockType( name, {
         const blocksByClientId = getBlocksByClientId(clientId)[0]
         const children = blocksByClientId ? blocksByClientId.innerBlocks : null;
         if ( children && children.length > 0 ) children.forEach( child => updateBlockAttributes(child.clientId, { style: JSON.stringify(style) } ));
-
-        // set default slider options
-        if ( sliderOptions.length == 2 ) {
-            setAttributes({ 
-                sliderOptions: JSON.stringify({
-                    isInfiniteLoop: {
-                        active: true,
-                        name: __( 'Infinite Loop' ),
-                        className: 'arcanov-slider--infinite-loop'
-                    },
-                    // isAnimating: {
-                    //     active: false,
-                    //     name: __( 'Animating' ),
-                    //     className: 'arcanov-slider--animating'
-                    // },
-                    // isMovingBySteps: {
-                    //     active: true,
-                    //     name: __( 'Moving by steps' ),
-                    //     className: 'arcanov-slider--moving-by-steps'
-                    // }
-                }) 
-            })
-        }
-
-        const parsedSliderOptions = JSON.parse(sliderOptions)
 
         // useInnerBlocksProps setup
         const blockProps = useBlockProps();
@@ -222,22 +202,32 @@ registerBlockType( name, {
                     </PanelBody>
 
                     <PanelBody title={ __( 'Slider Options' ) }>
-                        { keys( parsedSliderOptions ).map( key => <CheckboxControl
-                            key={ key }
-                            label={ parsedSliderOptions[key]['name'] }
-                            checked={ parsedSliderOptions[key]['active'] }
-                            onChange={ () => {
-                                parsedSliderOptions[key]['active'] = !parsedSliderOptions[key]['active']
-
+                        <CheckboxControl
+                            label={ __( 'Infinite Loop' ) }
+                            checked={ isInfiniteLoop }
+                            onChange={ isInfiniteLoop => {
                                 setAttributes({ 
-                                    sliderOptions: JSON.stringify( parsedSliderOptions ),
+                                    isInfiniteLoop,
                                     timeStamp: Date.now()
                                 })
                             }}
-                        /> )}
+                            help={ __( 'Enable infinite scrolling - slider will loop continuously' ) }
+                        />
+
+                        <CheckboxControl
+                            label={ __( 'Enable Wheel Scroll' ) }
+                            checked={ enableWheelScroll }
+                            onChange={ enableWheelScroll => {
+                                setAttributes({ 
+                                    enableWheelScroll,
+                                    timeStamp: Date.now()
+                                })
+                            }}
+                            help={ __( 'Allow horizontal scrolling with trackpad/mouse wheel' ) }
+                        />
                     </PanelBody>
 
-                    <PanelBody title={ __( 'Auto-Slideshow' ) } initialOpen={ true }>
+                    <PanelBody title={ __( 'Auto-Slideshow' ) } initialOpen={ false }>
                         <CheckboxControl
                             label={ __( 'Enable Auto-Slideshow' ) }
                             checked={ autoSlideshow.enabled }
@@ -286,7 +276,7 @@ registerBlockType( name, {
                         )}
                     </PanelBody>
 
-                    <PanelBody title={ __( 'Auto-Animation' ) } initialOpen={ true }>
+                    <PanelBody title={ __( 'Auto-Animation' ) } initialOpen={ false }>
                         <CheckboxControl
                             label={ __( 'Enable Auto-Animation' ) }
                             checked={ autoAnimation.enabled }
@@ -472,25 +462,27 @@ registerBlockType( name, {
         )
     },
     save({ attributes }) {
-        const { sliderOptions, sliderId, autoSlideshow, autoAnimation } = attributes
-        const parsedSliderOptions = JSON.parse(sliderOptions)
+        const { sliderId, autoSlideshow, autoAnimation, isInfiniteLoop, enableWheelScroll } = attributes
 
-        const combinedClassNames = keys(parsedSliderOptions)
-            .filter( key => {
-                // if isInfiniteLoop is false, hide isAnimating
-                if ( key === 'isAnimating' && parsedSliderOptions['isInfiniteLoop']['active'] !== true ) return
-                
-                return parsedSliderOptions[key]['active']
-            })
-            .map( key => parsedSliderOptions[key]['className'] )
-            .join(' ')
-            
+        // Buduj klasy CSS na podstawie prostych atrybutów boolean
+        let combinedClassNames = '';
+        
+        if (isInfiniteLoop) {
+            combinedClassNames += ' arcanov-slider--infinite-loop';
+        }
+        
+        if (!enableWheelScroll) {
+            combinedClassNames += ' arcanov-slider--no-wheel-scroll';
+        }
+        
         const style = JSON.parse( attributes.style )
         
         // Przygotuj dane konfiguracyjne dla front-script
         const sliderConfig = {
             autoSlideshow,
-            autoAnimation
+            autoAnimation,
+            isInfiniteLoop,
+            enableWheelScroll
         };
 
         const innerBlocksProps = useInnerBlocksProps.save({});
@@ -498,7 +490,7 @@ registerBlockType( name, {
         return (
             <>
                 <div 
-                    className={ `arcanov-slider${combinedClassNames.length > 0 ? ' ' + combinedClassNames : ''}` } 
+                    className={ `arcanov-slider${combinedClassNames}` } 
                     slider-id={ sliderId } 
                     data-style={ JSON.stringify(style) }
                     data-config={ JSON.stringify(sliderConfig) }
