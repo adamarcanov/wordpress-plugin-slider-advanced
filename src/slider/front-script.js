@@ -24,6 +24,10 @@ class InfiniteSlider {
         this.dragDirectionThreshold = 5; // Minimalna odległość do określenia kierunku
         this.isDirectionSet = false;
         
+        // Właściwości hover/active
+        this.isHovered = false;
+        this.lastHoverTime = 0;
+        
         // Momentum properties
         this.isMomentumAnimating = false;
         this.velocity = 0;
@@ -61,6 +65,7 @@ class InfiniteSlider {
         this.init();
         this.setupEventListeners();
         this.setupNavigationListeners();
+        this.setupKeyboardListeners();
         window.addEventListener('resize', () => this.handleResize());
     }
 
@@ -161,6 +166,92 @@ class InfiniteSlider {
             // Dodaj cursor pointer
             navElement.style.cursor = 'pointer';
         });
+    }
+
+    // Obsługa klawiatury - aktywna gdy kursor jest nad sliderem
+    setupKeyboardListeners() {
+        // Event listener dla hover - oznacz slider jako aktywny
+        this.container.addEventListener('mouseenter', () => {
+            this.setHovered(true);
+        });
+        
+        // Event listener dla opuszczenia - oznacz slider jako nieaktywny
+        this.container.addEventListener('mouseleave', () => {
+            this.setHovered(false);
+        });
+        
+        // Globalny listener dla klawiszy (dodany tylko raz)
+        if (!window.arcanovKeyboardListenerAdded) {
+            window.arcanovKeyboardListenerAdded = true;
+            
+            document.addEventListener('keydown', (e) => {
+                // Znajdź slider nad którym jest kursor
+                const hoveredSlider = this.getHoveredSlider();
+                if (!hoveredSlider) return;
+                
+                // Sprawdź czy nie jesteśmy w input/textarea
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) {
+                    return;
+                }
+                
+                switch(e.key) {
+                    case 'ArrowLeft':
+                        e.preventDefault();
+                        hoveredSlider.prevSlide();
+                        break;
+                    case 'ArrowRight':
+                        e.preventDefault();
+                        hoveredSlider.nextSlide();
+                        break;
+                    case 'ArrowUp':
+                        // Dla sliderów pionowych (w przyszłości)
+                        if (hoveredSlider.options.direction === 'vertical') {
+                            e.preventDefault();
+                            hoveredSlider.prevSlide();
+                        }
+                        break;
+                    case 'ArrowDown':
+                        // Dla sliderów pionowych (w przyszłości)
+                        if (hoveredSlider.options.direction === 'vertical') {
+                            e.preventDefault();
+                            hoveredSlider.nextSlide();
+                        }
+                        break;
+                }
+            });
+        }
+    }
+
+    // Oznacz ten slider jako hovered
+    setHovered(isHovered) {
+        this.isHovered = isHovered;
+        this.lastHoverTime = Date.now();
+        
+        if (isHovered) {
+            // Usuń hover ze wszystkich innych sliderów
+            if (window.arcanovSliders) {
+                Object.values(window.arcanovSliders).forEach(slider => {
+                    if (slider !== this) {
+                        slider.isHovered = false;
+                        slider.container.classList.remove('arcanov-slider--hovered');
+                    }
+                });
+            }
+            
+            // Dodaj wizualną wskazówkę (opcjonalnie)
+            this.container.classList.add('arcanov-slider--hovered');
+        } else {
+            // Usuń wizualną wskazówkę
+            this.container.classList.remove('arcanov-slider--hovered');
+        }
+    }
+
+    // Znajdź slider nad którym jest kursor
+    getHoveredSlider() {
+        if (!window.arcanovSliders) return null;
+        
+        // Znajdź slider który jest w stanie hover
+        return Object.values(window.arcanovSliders).find(slider => slider.isHovered) || null;
     }
 
     // Metoda do określania kierunku przeciągania
@@ -772,5 +863,11 @@ window.arcanovSliderAPI = {
     
     getAllSliders: () => {
         return window.arcanovSliders || {};
+    },
+    
+    getHoveredSlider: () => {
+        if (!window.arcanovSliders) return null;
+        
+        return Object.values(window.arcanovSliders).find(slider => slider.isHovered) || null;
     }
 };
