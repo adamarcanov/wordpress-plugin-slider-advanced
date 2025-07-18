@@ -16,7 +16,13 @@ class InfiniteSlider {
         this.baseOffset = 0;
         this.isDragging = false;
         this.startX = 0;
+        this.startY = 0; // Dodane dla rozpoznawania kierunku
         this.startOffset = 0;
+        
+        // Właściwości rozpoznawania kierunku
+        this.dragDirection = null; // 'horizontal', 'vertical', lub null
+        this.dragDirectionThreshold = 5; // Minimalna odległość do określenia kierunku
+        this.isDirectionSet = false;
         
         // Momentum properties
         this.isMomentumAnimating = false;
@@ -48,7 +54,8 @@ class InfiniteSlider {
             infinite: options.infinite || false,
             steps: options.steps || false,
             animating: options.animating || false,
-            startPosition: options.startPosition || null
+            startPosition: options.startPosition || null,
+            direction: options.direction || 'horizontal' // 'horizontal' lub 'vertical'
         };
 
         this.init();
@@ -154,6 +161,41 @@ class InfiniteSlider {
             // Dodaj cursor pointer
             navElement.style.cursor = 'pointer';
         });
+    }
+
+    // Metoda do określania kierunku przeciągania
+    determineDragDirection(deltaX, deltaY) {
+        const absX = Math.abs(deltaX);
+        const absY = Math.abs(deltaY);
+        
+        // Sprawdź czy przekroczono próg minimalnego ruchu
+        if (absX < this.dragDirectionThreshold && absY < this.dragDirectionThreshold) {
+            return null; // Za mały ruch, nie określaj kierunku
+        }
+        
+        // Określ główny kierunek ruchu
+        if (absX > absY) {
+            return 'horizontal';
+        } else {
+            return 'vertical';
+        }
+    }
+
+    // Sprawdź czy ruch jest zgodny z kierunkiem slidera
+    isValidDragDirection(dragDirection) {
+        if (!dragDirection) return false;
+        
+        // Slider poziomy - akceptuj tylko ruchy poziome
+        if (this.options.direction === 'horizontal') {
+            return dragDirection === 'horizontal';
+        }
+        
+        // Slider pionowy - akceptuj tylko ruchy pionowe
+        if (this.options.direction === 'vertical') {
+            return dragDirection === 'vertical';
+        }
+        
+        return true;
     }
 
     // BUTTON MOMENTUM METHODS
@@ -371,7 +413,7 @@ class InfiniteSlider {
                     this.pauseAutoAnimation();
                 }
                 this.stopMomentum();
-                e.preventDefault();
+                // Nie blokujemy preventDefault() tutaj - czekamy na określenie kierunku
             }
             
             if (this.isSlideshow) {
@@ -379,20 +421,29 @@ class InfiniteSlider {
             }
             
             this.startDrag(e.touches[0]);
-            e.preventDefault();
+            // KLUCZOWE: Nie blokujemy preventDefault() na start
+            // Pozwalamy przeglądarce na naturalne zachowanie dopóki nie określimy kierunku
+            // Jeśli będzie to pionowy ruch, scroll strony będzie działał normalnie
         }, { passive: false });
 
         this.track.addEventListener('touchmove', (e) => {
             if (this.isDragging) {
-                this.drag(e.touches[0]);
-                e.preventDefault();
+                const shouldHandleDrag = this.drag(e.touches[0]);
+                
+                // KLUCZOWE: Blokuj domyślne zachowanie (scroll) tylko jeśli slider obsługuje ten ruch
+                // Jeśli ruch jest pionowy (scroll), nie blokujemy - pozwalamy na naturalny scroll strony
+                // Jeśli ruch jest poziomy (slider), blokujemy scroll i obsługujemy slider
+                if (shouldHandleDrag) {
+                    e.preventDefault();
+                }
             }
         }, { passive: false });
 
         this.track.addEventListener('touchend', (e) => {
             this.endDrag();
             setTimeout(() => this.resumeSlideshow(), 100);
-            e.preventDefault();
+            // Nie blokujemy preventDefault() na end - pozwalamy na dokończenie naturalnego scroll
+            // jeśli był to pionowy ruch
         }, { passive: false });
     }
 
@@ -404,8 +455,13 @@ class InfiniteSlider {
         
         this.isDragging = true;
         this.startX = e.clientX;
+        this.startY = e.clientY; // Dodane dla rozpoznawania kierunku
         this.startOffset = this.currentOffset;
         this.track.style.cursor = 'grabbing';
+        
+        // Resetuj stan kierunku
+        this.dragDirection = null;
+        this.isDirectionSet = false;
         
         this.lastPositions = [];
         const now = Date.now();
@@ -413,16 +469,53 @@ class InfiniteSlider {
     }
 
     drag(e) {
-        if (!this.isDragging) return;
+        if (!this.isDragging) return false;
         
         const deltaX = e.clientX - this.startX;
-        this.currentOffset = this.startOffset + deltaX;
+        const deltaY = e.clientY - this.startY;
+        
+        // Jeśli kierunek nie został jeszcze określony, spróbuj go określić
+        if (!this.isDirectionSet) {
+            const detectedDirection = this.determineDragDirection(deltaX, deltaY);
+            
+            if (detectedDirection) {
+                this.dragDirection = detectedDirection;
+                this.isDirectionSet = true;
+                
+                // Sprawdź czy kierunek jest prawidłowy dla tego slidera
+                if (!this.isValidDragDirection(this.dragDirection)) {
+                    // Kierunek nie jest prawidłowy - nie obsługuj tego ruchu
+                    // Zwróć false żeby nie blokować naturalnego scroll
+                    return false;
+                }
+            } else {
+                // Kierunek nie został jeszcze określony, nie obsługuj ruchu
+                // Zwróć false żeby nie blokować naturalnego scroll
+                return false;
+            }
+        }
+        
+        // Jeśli kierunek jest nieprawidłowy, nie obsługuj ruchu
+        if (!this.isValidDragDirection(this.dragDirection)) {
+            return false;
+        }
+        
+        // Zastosuj ruch tylko w prawidłowym kierunku
+        if (this.options.direction === 'horizontal') {
+            this.currentOffset = this.startOffset + deltaX;
+        } else if (this.options.direction === 'vertical') {
+            // Dla slidera pionowego użyj deltaY (to trzeba będzie dostosować w całym kodzie)
+            this.currentOffset = this.startOffset + deltaY;
+        }
         
         const now = Date.now();
         this.addPositionToHistory(e.clientX, now);
         
         this.checkAndAddElements();
         this.updateTransform();
+        
+        // Zwróć true - slider obsłużył ten ruch, można blokować domyślne zachowanie
+        return true;
     }
 
     checkAndAddElements() {
@@ -460,6 +553,10 @@ class InfiniteSlider {
         this.isDragging = false;
         this.track.style.cursor = 'grab';
         
+        // Resetuj stan kierunku
+        this.dragDirection = null;
+        this.isDirectionSet = false;
+        
         const velocity = this.calculateVelocity();
         this.startMomentum(velocity);
     }
@@ -473,7 +570,7 @@ class InfiniteSlider {
         const velocityStrength = Math.abs(initialVelocity);
         const direction = initialVelocity > 0 ? 1 : -1;
         
-        console.log( velocityStrength )
+        // console.log( velocityStrength )
 
         let elementsToMove = 0;
         if (velocityStrength > 14) {
@@ -589,6 +686,16 @@ class InfiniteSlider {
     stopContinuousAnimation() {
         this.stopAutoAnimation();
     }
+
+    // Metoda do zmiany kierunku slidera
+    setDirection(direction) {
+        this.options.direction = direction;
+    }
+
+    // Metoda do zmiany progu rozpoznawania kierunku
+    setDirectionThreshold(threshold) {
+        this.dragDirectionThreshold = threshold;
+    }
 }
 
 // Inicjalizacja wszystkich sliderów na stronie
@@ -625,6 +732,11 @@ sliders.forEach((slider, i) => {
         }
     }
 
+    // Domyślnie wszystkie slidery są poziome
+    // To oznacza że reagują tylko na poziome ruchy palcem
+    // Pionowe ruchy pozwalają na normalny scroll strony
+    options.direction = 'horizontal';
+
     // Utwórz instancję slidera
     const sliderInstance = new InfiniteSlider(slider, options);
     
@@ -637,13 +749,13 @@ sliders.forEach((slider, i) => {
     // Auto-start funkcji na podstawie konfiguracji
     setTimeout(() => {
         if (config.autoSlideshow && config.autoSlideshow.enabled) {
-            console.log(`🎭 Auto-starting slideshow for ${sliderId}:`, config.autoSlideshow);
+            // console.log(`🎭 Auto-starting slideshow for ${sliderId}:`, config.autoSlideshow);
             sliderInstance.startSlideshow(
                 config.autoSlideshow.direction, 
                 config.autoSlideshow.interval
             );
         } else if (config.autoAnimation && config.autoAnimation.enabled) {
-            console.log(`🎬 Auto-starting animation for ${sliderId}:`, config.autoAnimation);
+            // console.log(`🎬 Auto-starting animation for ${sliderId}:`, config.autoAnimation);
             sliderInstance.startAutoAnimation(
                 config.autoAnimation.direction, 
                 config.autoAnimation.speed
