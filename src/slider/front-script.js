@@ -4,11 +4,11 @@ class InfiniteSlider {
         this.track = container.querySelector('.arcanov-slider__row');
         this.sliderId = container.getAttribute('slider-id');
         
-        // Pobierz style z data-style
+        // Get styles from data-style
         const styleData = container.getAttribute('data-style');
         this.styleConfig = styleData ? JSON.parse(styleData) : {};
         
-        // Pobierz konfigurację z data-config
+        // Get configuration from data-config
         const configData = container.getAttribute('data-config');
         let config = {};
         if (configData) {
@@ -19,7 +19,7 @@ class InfiniteSlider {
             }
         }
         
-        // Pobierz wszystkie elementy slidera
+        // Get all slider elements
         this.originalItems = Array.from(this.track.children);
         this.itemWidth = this.calculateItemWidth();
         
@@ -30,12 +30,12 @@ class InfiniteSlider {
         this.startY = 0;
         this.startOffset = 0;
         
-        // Właściwości rozpoznawania kierunku
+        // Direction detection properties
         this.dragDirection = null;
         this.dragDirectionThreshold = 5;
         this.isDirectionSet = false;
         
-        // Właściwości hover/active
+        // Hover/active properties
         this.isHovered = false;
         this.lastHoverTime = 0;
         
@@ -216,7 +216,7 @@ class InfiniteSlider {
         const movement = deltaX * sensitivity;
         
         const newOffset = this.currentOffset - movement;
-        this.currentOffset = this.clampOffset(newOffset); // borders
+        this.currentOffset = this.clampOffset(newOffset); // Apply boundaries
         
         this.checkAndAddElements();
         this.updateTransform();
@@ -511,7 +511,7 @@ class InfiniteSlider {
         if (!this.isAutoAnimating) return;
         
         const newOffset = this.currentOffset + this.autoVelocity;
-        this.currentOffset = this.clampOffset(newOffset); // borders
+        this.currentOffset = this.clampOffset(newOffset); // Apply boundaries
         
         this.checkAndAddElements();
         this.updateTransform();
@@ -537,19 +537,68 @@ class InfiniteSlider {
 
     handleResize() {
         const newWidth = this.container.offsetWidth;
-        if (newWidth !== this.containerWidth) {
-            // this.containerWidth = newWidth;
-            // this.itemWidth = this.calculateItemWidth();
+        const previousWidth = this.containerWidth;
+        
+        if (newWidth !== previousWidth && newWidth > 0) {
+            // Stop any ongoing animations during resize
+            const wasAnimating = this.isAutoAnimating;
+            const wasSlideshow = this.isSlideshow;
+            this.stopAllAnimations();
+            this.stopSlideshow();
             
-            // if (!this.options.infinite) {
-            //     // Przelicz granice dla non-infinite
-            //     const totalWidth = this.originalItems.length * this.itemWidth;
-            //     this.minOffset = this.containerWidth - totalWidth;
-            //     this.currentOffset = this.clampOffset(this.currentOffset);
-            // } else {
-            //     this.visibleItems = Math.ceil(this.containerWidth / this.itemWidth) + 8;
-            //     this.init();
-            // }
+            // Update container width
+            this.containerWidth = newWidth;
+            
+            // Recalculate item width based on new container size
+            const previousItemWidth = this.itemWidth;
+            this.itemWidth = this.calculateItemWidth();
+            
+            if (this.options.infinite) {
+                // Calculate the proportional position before resize
+                const relativePosition = (this.currentOffset - this.baseOffset) / previousItemWidth;
+                
+                // Update visible items count for new container width
+                this.visibleItems = Math.ceil(this.containerWidth / this.itemWidth) + 8;
+                
+                // Recalculate base offset for new item width
+                this.baseOffset = -this.itemWidth * 4;
+                
+                // Apply the same relative position with new item width
+                this.currentOffset = this.baseOffset + (relativePosition * this.itemWidth);
+                
+                // Repopulate track with new item count if necessary
+                const currentItemCount = this.track.children.length;
+                if (currentItemCount !== this.visibleItems) {
+                    this.populateTrack();
+                }
+                
+            } else {
+                // For non-infinite sliders, update boundaries
+                const totalWidth = this.originalItems.length * this.itemWidth;
+                this.maxOffset = 0; // START position
+                this.minOffset = this.containerWidth - totalWidth; // END position
+                
+                // Calculate relative position and apply it with new dimensions
+                const relativePosition = this.currentOffset / previousItemWidth;
+                this.currentOffset = relativePosition * this.itemWidth;
+                
+                // Clamp to new boundaries
+                this.currentOffset = this.clampOffset(this.currentOffset);
+                this.baseOffset = this.currentOffset;
+            }
+            
+            // Update transform to reflect new position
+            this.updateTransform();
+            
+            // Resume animations after a short delay to allow layout to settle
+            setTimeout(() => {
+                if (wasSlideshow && this.shouldResumeSlideshow) {
+                    this.resumeSlideshow();
+                }
+                if (wasAnimating && this.shouldResumeAuto) {
+                    this.resumeAutoAnimation();
+                }
+            }, 100);
         }
     }
 
@@ -683,7 +732,7 @@ class InfiniteSlider {
     }
 
     checkAndAddElements() {
-        if (!this.options.infinite) return; // NIE dodawaj/usuwaj w non-infinite
+        if (!this.options.infinite) return; // Don't add/remove elements in non-infinite mode
         
         if (this.currentOffset > -this.itemWidth * 2) {
             const firstItemIndex = parseInt(this.track.firstElementChild.getAttribute('data-sequence'));
@@ -746,7 +795,7 @@ class InfiniteSlider {
             elementsToMove = 1;
         }
         
-        // Oblicz targetOffset tak samo jak dla infinite
+        // Calculate targetOffset same as for infinite mode
         const currentElementOffset = this.currentOffset - this.baseOffset;
         const currentElementsMoved = Math.round(currentElementOffset / this.itemWidth);
         
@@ -778,7 +827,7 @@ class InfiniteSlider {
         if (!this.isMomentumAnimating) return;
         
         const newOffset = this.currentOffset + this.velocity;
-        this.currentOffset = this.clampOffset(newOffset); // borders
+        this.currentOffset = this.clampOffset(newOffset); // Apply boundaries
         
         this.checkAndAddElements();
         this.updateTransform();
@@ -880,7 +929,7 @@ class InfiniteSlider {
     }
 }
 
-// Inicjalizacja wszystkich sliderów na stronie
+// Initialize all sliders on the page
 const sliders = document.querySelectorAll('.arcanov-slider');
 
 sliders.forEach((slider, i) => {
@@ -937,7 +986,7 @@ sliders.forEach((slider, i) => {
     }, 500);
 });
 
-// API dla zewnętrznych skryptów
+// API for external scripts
 window.arcanovSliderAPI = {
     getSlider: (sliderId) => {
         return window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
