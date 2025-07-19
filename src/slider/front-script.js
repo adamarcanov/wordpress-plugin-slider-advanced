@@ -8,6 +8,17 @@ class InfiniteSlider {
         const styleData = container.getAttribute('data-style');
         this.styleConfig = styleData ? JSON.parse(styleData) : {};
         
+        // Pobierz konfigurację z data-config
+        const configData = container.getAttribute('data-config');
+        let config = {};
+        if (configData) {
+            try {
+                config = JSON.parse(configData);
+            } catch (e) {
+                console.warn('Invalid slider config JSON:', configData);
+            }
+        }
+        
         // Pobierz wszystkie elementy slidera
         this.originalItems = Array.from(this.track.children);
         this.itemWidth = this.calculateItemWidth();
@@ -16,12 +27,12 @@ class InfiniteSlider {
         this.baseOffset = 0;
         this.isDragging = false;
         this.startX = 0;
-        this.startY = 0; // Dodane dla rozpoznawania kierunku
+        this.startY = 0;
         this.startOffset = 0;
         
         // Właściwości rozpoznawania kierunku
-        this.dragDirection = null; // 'horizontal', 'vertical', lub null
-        this.dragDirectionThreshold = 5; // Minimalna odległość do określenia kierunku
+        this.dragDirection = null;
+        this.dragDirectionThreshold = 5;
         this.isDirectionSet = false;
         
         // Właściwości hover/active
@@ -56,32 +67,33 @@ class InfiniteSlider {
         // Wheel scroll properties
         this.isWheelScrolling = false;
         this.wheelAccumulator = 0;
-        this.wheelThreshold = 50; // Próg akumulacji dla wheel eventu
+        this.wheelThreshold = 50;
         this.wheelTimeout = null;
-        this.wheelDebounceTime = 150; // ms
+        this.wheelDebounceTime = 150;
         
-        // Opcje z WordPress
         this.options = {
-            infinite: options.infinite || false,
+            infinite: config.isInfiniteLoop !== false,
             steps: options.steps || false,
             animating: options.animating || false,
             startPosition: options.startPosition || null,
-            direction: options.direction || 'horizontal', // 'horizontal' lub 'vertical'
-            enableWheelScroll: options.enableWheelScroll !== false // domyślnie włączone
+            direction: options.direction || 'horizontal',
+            enableWheelScroll: config.enableWheelScroll !== false
         };
+
+        this.maxOffset = 0; // START
+        this.minOffset = 0; // END
 
         this.init();
         this.setupEventListeners();
         this.setupNavigationListeners();
         this.setupKeyboardListeners();
-        this.setupWheelListeners(); // Nowa metoda dla wheel scroll
+        this.setupWheelListeners();
         window.addEventListener('resize', () => this.handleResize());
     }
 
     calculateItemWidth() {
         if (this.originalItems.length === 0) return 200;
         
-        // Sprawdź czy width jest ustawiona w styleConfig
         if (this.styleConfig.width) {
             if (this.styleConfig.width.includes('px')) {
                 return parseInt(this.styleConfig.width);
@@ -94,26 +106,31 @@ class InfiniteSlider {
             }
         }
         
-        // Fallback - użyj szerokości pierwszego elementu
         return this.originalItems[0].offsetWidth || 200;
     }
 
     init() {
         this.containerWidth = this.container.offsetWidth;
-        this.visibleItems = Math.ceil(this.containerWidth / this.itemWidth) + 8;
         
-        // Klonuj elementy dla infinite scroll
-        this.populateTrack();
+        if (this.options.infinite) {
+            this.visibleItems = Math.ceil(this.containerWidth / this.itemWidth) + 8;
+            this.populateTrack();
+            this.baseOffset = -this.itemWidth * 4;
+            this.currentOffset = this.baseOffset;
+        } else {
+            this.visibleItems = this.originalItems.length;
+            const totalWidth = this.originalItems.length * this.itemWidth;
+            this.maxOffset = 0; // START
+            this.minOffset = this.containerWidth - totalWidth; // END
+            
+            this.baseOffset = 0;
+            this.currentOffset = 0;
+        }
         
-        this.baseOffset = -this.itemWidth * 4;
-        this.currentOffset = this.baseOffset;
-        
-        // Ustaw pozycję startową jeśli określona
         if (this.options.startPosition && this.options.startPosition.x) {
             this.currentOffset += this.options.startPosition.x;
         }
         
-        // Rozpocznij auto-animację jeśli określona
         if (this.options.animating && this.options.animating.x) {
             const speed = Math.abs(this.options.animating.x) * 100;
             const direction = this.options.animating.x > 0 ? 1 : -1;
@@ -124,11 +141,9 @@ class InfiniteSlider {
     }
 
     populateTrack() {
-        // Zachowaj oryginalne elementy
         const originalElements = Array.from(this.track.children);
         this.track.innerHTML = '';
         
-        // Dodaj klony dla infinite scroll
         for (let i = 0; i < this.visibleItems; i++) {
             const originalIndex = i % originalElements.length;
             const clonedElement = originalElements[originalIndex].cloneNode(true);
@@ -137,7 +152,14 @@ class InfiniteSlider {
         }
     }
 
+    clampOffset(offset) {
+        if (this.options.infinite) return offset;
+        return Math.max(this.minOffset, Math.min(this.maxOffset, offset));
+    }
+
     addItemAtPosition(itemIndex, direction) {
+        if (!this.options.infinite) return;
+        
         const originalElement = this.originalItems[itemIndex];
         const clonedElement = originalElement.cloneNode(true);
         clonedElement.setAttribute('data-sequence', itemIndex);
@@ -150,6 +172,8 @@ class InfiniteSlider {
     }
 
     removeItem(direction) {
+        if (!this.options.infinite) return;
+        
         if (direction === 'right' && this.track.lastElementChild) {
             this.track.removeChild(this.track.lastElementChild);
         } else if (direction === 'left' && this.track.firstElementChild) {
@@ -157,7 +181,6 @@ class InfiniteSlider {
         }
     }
 
-    // NOWA METODA: Obsługa wheel scroll
     setupWheelListeners() {
         if (!this.options.enableWheelScroll) return;
         
@@ -170,16 +193,13 @@ class InfiniteSlider {
         const deltaX = e.deltaX;
         const deltaY = e.deltaY;
         
-        // Sprawdź czy to poziomy scroll i czy slider obsługuje poziome ruchy
         const isHorizontalScroll = Math.abs(deltaX) > Math.abs(deltaY);
         const isSliderHorizontal = this.options.direction === 'horizontal';
         
-        // Obsługuj tylko poziomy scroll dla poziomych sliderów
         if (!isHorizontalScroll || !isSliderHorizontal) {
-            return; // Pozwól na normalny scroll strony
+            return;
         }
         
-        // Zatrzymaj auto-animacje jeśli są aktywne
         if (this.isSlideshow) {
             this.pauseSlideshow();
         }
@@ -187,24 +207,20 @@ class InfiniteSlider {
             this.pauseAutoAnimation();
         }
         
-        // Blokuj domyślne zachowanie tylko dla poziomego scroll
         e.preventDefault();
         
-        // Akumuluj wartości scroll dla płynniejszego działania
         this.wheelAccumulator += deltaX;
-        
-        // Oznacz że jesteśmy w trakcie wheel scroll
         this.isWheelScrolling = true;
         
-        // Zastosuj natychmiastowy ruch (mniejsza wartość dla płynności)
-        const sensitivity = 0.8; // Zmniejsz jeśli za szybko, zwiększ jeśli za wolno
+        const sensitivity = 0.8;
         const movement = deltaX * sensitivity;
         
-        this.currentOffset -= movement; // Odwrócony kierunek (naturalne scrollowanie)
+        const newOffset = this.currentOffset - movement;
+        this.currentOffset = this.clampOffset(newOffset); // borders
+        
         this.checkAndAddElements();
         this.updateTransform();
         
-        // Resetuj timeout dla końca wheel scroll
         if (this.wheelTimeout) {
             clearTimeout(this.wheelTimeout);
         }
@@ -219,24 +235,19 @@ class InfiniteSlider {
         
         this.isWheelScrolling = false;
         
-        // Sprawdź czy akumulator przekroczył próg dla momentum
         const accumulatedMovement = Math.abs(this.wheelAccumulator);
         
         if (accumulatedMovement > this.wheelThreshold) {
-            // Użyj akumulatora do określenia prędkości momentum
-            const direction = this.wheelAccumulator > 0 ? -1 : 1; // Odwrócony dla naturalnego scroll
-            const velocity = Math.min(accumulatedMovement / 100, 8) * direction; // Ogranicz max prędkość
+            const direction = this.wheelAccumulator > 0 ? -1 : 1;
+            const velocity = Math.min(accumulatedMovement / 100, 8) * direction;
             
             this.startMomentum(velocity);
         } else {
-            // Jeśli za mały ruch, po prostu snap do pozycji
             this.snapToPosition();
         }
         
-        // Zresetuj akumulator
         this.wheelAccumulator = 0;
         
-        // Wznów auto-animacje po opóźnieniu
         setTimeout(() => {
             this.resumeAutoAnimation();
             this.resumeSlideshow();
@@ -244,7 +255,6 @@ class InfiniteSlider {
     }
 
     setupNavigationListeners() {
-        // Znajdź wszystkie elementy nawigacji dla tego slidera
         const navElements = document.querySelectorAll(`[for-slider="${this.sliderId}"]`);
         
         navElements.forEach(navElement => {
@@ -258,33 +268,26 @@ class InfiniteSlider {
                 }
             });
             
-            // Dodaj cursor pointer
             navElement.style.cursor = 'pointer';
         });
     }
 
-    // Obsługa klawiatury - aktywna gdy kursor jest nad sliderem
     setupKeyboardListeners() {
-        // Event listener dla hover - oznacz slider jako aktywny
         this.container.addEventListener('mouseenter', () => {
             this.setHovered(true);
         });
         
-        // Event listener dla opuszczenia - oznacz slider jako nieaktywny
         this.container.addEventListener('mouseleave', () => {
             this.setHovered(false);
         });
         
-        // Globalny listener dla klawiszy (dodany tylko raz)
         if (!window.arcanovKeyboardListenerAdded) {
             window.arcanovKeyboardListenerAdded = true;
             
             document.addEventListener('keydown', (e) => {
-                // Znajdź slider nad którym jest kursor
                 const hoveredSlider = this.getHoveredSlider();
                 if (!hoveredSlider) return;
                 
-                // Sprawdź czy nie jesteśmy w input/textarea
                 if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) {
                     return;
                 }
@@ -299,14 +302,12 @@ class InfiniteSlider {
                         hoveredSlider.nextSlide();
                         break;
                     case 'ArrowUp':
-                        // Dla sliderów pionowych (w przyszłości)
                         if (hoveredSlider.options.direction === 'vertical') {
                             e.preventDefault();
                             hoveredSlider.prevSlide();
                         }
                         break;
                     case 'ArrowDown':
-                        // Dla sliderów pionowych (w przyszłości)
                         if (hoveredSlider.options.direction === 'vertical') {
                             e.preventDefault();
                             hoveredSlider.nextSlide();
@@ -317,13 +318,11 @@ class InfiniteSlider {
         }
     }
 
-    // Oznacz ten slider jako hovered
     setHovered(isHovered) {
         this.isHovered = isHovered;
         this.lastHoverTime = Date.now();
         
         if (isHovered) {
-            // Usuń hover ze wszystkich innych sliderów
             if (window.arcanovSliders) {
                 Object.values(window.arcanovSliders).forEach(slider => {
                     if (slider !== this) {
@@ -333,33 +332,25 @@ class InfiniteSlider {
                 });
             }
             
-            // Dodaj wizualną wskazówkę (opcjonalnie)
             this.container.classList.add('arcanov-slider--hovered');
         } else {
-            // Usuń wizualną wskazówkę
             this.container.classList.remove('arcanov-slider--hovered');
         }
     }
 
-    // Znajdź slider nad którym jest kursor
     getHoveredSlider() {
         if (!window.arcanovSliders) return null;
-        
-        // Znajdź slider który jest w stanie hover
         return Object.values(window.arcanovSliders).find(slider => slider.isHovered) || null;
     }
 
-    // Metoda do określania kierunku przeciągania
     determineDragDirection(deltaX, deltaY) {
         const absX = Math.abs(deltaX);
         const absY = Math.abs(deltaY);
         
-        // Sprawdź czy przekroczono próg minimalnego ruchu
         if (absX < this.dragDirectionThreshold && absY < this.dragDirectionThreshold) {
-            return null; // Za mały ruch, nie określaj kierunku
+            return null;
         }
         
-        // Określ główny kierunek ruchu
         if (absX > absY) {
             return 'horizontal';
         } else {
@@ -367,16 +358,13 @@ class InfiniteSlider {
         }
     }
 
-    // Sprawdź czy ruch jest zgodny z kierunkiem slidera
     isValidDragDirection(dragDirection) {
         if (!dragDirection) return false;
         
-        // Slider poziomy - akceptuj tylko ruchy poziome
         if (this.options.direction === 'horizontal') {
             return dragDirection === 'horizontal';
         }
         
-        // Slider pionowy - akceptuj tylko ruchy pionowe
         if (this.options.direction === 'vertical') {
             return dragDirection === 'vertical';
         }
@@ -384,7 +372,6 @@ class InfiniteSlider {
         return true;
     }
 
-    // BUTTON MOMENTUM METHODS
     moveLeftSmooth(fromSlideshow = false) {
         if (this.isSlideshow && !fromSlideshow) {
             this.pauseSlideshow();
@@ -413,7 +400,6 @@ class InfiniteSlider {
         this.startMomentum(velocity);
     }
 
-    // AUTO-SLIDESHOW METHODS
     startSlideshow(direction = 1, interval = 3000) {
         this.stopAllAnimations();
         
@@ -486,7 +472,6 @@ class InfiniteSlider {
         }
     }
 
-    // AUTO-ANIMATION METHODS
     startAutoAnimation(direction = 1, speed = 50) {
         this.stopAllAnimations();
         
@@ -525,7 +510,9 @@ class InfiniteSlider {
     animateAuto() {
         if (!this.isAutoAnimating) return;
         
-        this.currentOffset += this.autoVelocity;
+        const newOffset = this.currentOffset + this.autoVelocity;
+        this.currentOffset = this.clampOffset(newOffset); // borders
+        
         this.checkAndAddElements();
         this.updateTransform();
         
@@ -536,7 +523,6 @@ class InfiniteSlider {
         this.stopMomentum();
         this.stopAutoAnimation();
         
-        // Zatrzymaj również wheel scroll
         if (this.wheelTimeout) {
             clearTimeout(this.wheelTimeout);
             this.wheelTimeout = null;
@@ -552,10 +538,18 @@ class InfiniteSlider {
     handleResize() {
         const newWidth = this.container.offsetWidth;
         if (newWidth !== this.containerWidth) {
-            this.containerWidth = newWidth;
-            this.itemWidth = this.calculateItemWidth();
-            this.visibleItems = Math.ceil(this.containerWidth / this.itemWidth) + 8;
-            this.init();
+            // this.containerWidth = newWidth;
+            // this.itemWidth = this.calculateItemWidth();
+            
+            // if (!this.options.infinite) {
+            //     // Przelicz granice dla non-infinite
+            //     const totalWidth = this.originalItems.length * this.itemWidth;
+            //     this.minOffset = this.containerWidth - totalWidth;
+            //     this.currentOffset = this.clampOffset(this.currentOffset);
+            // } else {
+            //     this.visibleItems = Math.ceil(this.containerWidth / this.itemWidth) + 8;
+            //     this.init();
+            // }
         }
     }
 
@@ -584,7 +578,6 @@ class InfiniteSlider {
     }
 
     setupEventListeners() {
-        // Mouse events
         this.track.addEventListener('mousedown', (e) => {
             if (this.isSlideshow) {
                 this.pauseSlideshow();
@@ -600,14 +593,12 @@ class InfiniteSlider {
         
         this.track.addEventListener('dragstart', (e) => e.preventDefault());
 
-        // Touch events
         this.track.addEventListener('touchstart', (e) => {
             if (this.isMomentumAnimating || this.isAutoAnimating) {
                 if (this.isAutoAnimating) {
                     this.pauseAutoAnimation();
                 }
                 this.stopMomentum();
-                // Nie blokujemy preventDefault() tutaj - czekamy na określenie kierunku
             }
             
             if (this.isSlideshow) {
@@ -615,18 +606,12 @@ class InfiniteSlider {
             }
             
             this.startDrag(e.touches[0]);
-            // KLUCZOWE: Nie blokujemy preventDefault() na start
-            // Pozwalamy przeglądarce na naturalne zachowanie dopóki nie określimy kierunku
-            // Jeśli będzie to pionowy ruch, scroll strony będzie działał normalnie
         }, { passive: false });
 
         this.track.addEventListener('touchmove', (e) => {
             if (this.isDragging) {
                 const shouldHandleDrag = this.drag(e.touches[0]);
                 
-                // KLUCZOWE: Blokuj domyślne zachowanie (scroll) tylko jeśli slider obsługuje ten ruch
-                // Jeśli ruch jest pionowy (scroll), nie blokujemy - pozwalamy na naturalny scroll strony
-                // Jeśli ruch jest poziomy (slider), blokujemy scroll i obsługujemy slider
                 if (shouldHandleDrag) {
                     e.preventDefault();
                 }
@@ -636,8 +621,6 @@ class InfiniteSlider {
         this.track.addEventListener('touchend', (e) => {
             this.endDrag();
             setTimeout(() => this.resumeSlideshow(), 100);
-            // Nie blokujemy preventDefault() na end - pozwalamy na dokończenie naturalnego scroll
-            // jeśli był to pionowy ruch
         }, { passive: false });
     }
 
@@ -649,11 +632,10 @@ class InfiniteSlider {
         
         this.isDragging = true;
         this.startX = e.clientX;
-        this.startY = e.clientY; // Dodane dla rozpoznawania kierunku
+        this.startY = e.clientY;
         this.startOffset = this.currentOffset;
         this.track.style.cursor = 'grabbing';
         
-        // Resetuj stan kierunku
         this.dragDirection = null;
         this.isDirectionSet = false;
         
@@ -668,7 +650,6 @@ class InfiniteSlider {
         const deltaX = e.clientX - this.startX;
         const deltaY = e.clientY - this.startY;
         
-        // Jeśli kierunek nie został jeszcze określony, spróbuj go określić
         if (!this.isDirectionSet) {
             const detectedDirection = this.determineDragDirection(deltaX, deltaY);
             
@@ -676,31 +657,21 @@ class InfiniteSlider {
                 this.dragDirection = detectedDirection;
                 this.isDirectionSet = true;
                 
-                // Sprawdź czy kierunek jest prawidłowy dla tego slidera
                 if (!this.isValidDragDirection(this.dragDirection)) {
-                    // Kierunek nie jest prawidłowy - nie obsługuj tego ruchu
-                    // Zwróć false żeby nie blokować naturalnego scroll
                     return false;
                 }
             } else {
-                // Kierunek nie został jeszcze określony, nie obsługuj ruchu
-                // Zwróć false żeby nie blokować naturalnego scroll
                 return false;
             }
         }
         
-        // Jeśli kierunek jest nieprawidłowy, nie obsługuj ruchu
         if (!this.isValidDragDirection(this.dragDirection)) {
             return false;
         }
         
-        // Zastosuj ruch tylko w prawidłowym kierunku
-        if (this.options.direction === 'horizontal') {
-            this.currentOffset = this.startOffset + deltaX;
-        } else if (this.options.direction === 'vertical') {
-            // Dla slidera pionowego użyj deltaY (to trzeba będzie dostosować w całym kodzie)
-            this.currentOffset = this.startOffset + deltaY;
-        }
+        const delta = this.options.direction === 'horizontal' ? deltaX : deltaY;
+        const newOffset = this.startOffset + delta;
+        this.currentOffset = this.clampOffset(newOffset);
         
         const now = Date.now();
         this.addPositionToHistory(e.clientX, now);
@@ -708,11 +679,12 @@ class InfiniteSlider {
         this.checkAndAddElements();
         this.updateTransform();
         
-        // Zwróć true - slider obsłużył ten ruch, można blokować domyślne zachowanie
         return true;
     }
 
     checkAndAddElements() {
+        if (!this.options.infinite) return; // NIE dodawaj/usuwaj w non-infinite
+        
         if (this.currentOffset > -this.itemWidth * 2) {
             const firstItemIndex = parseInt(this.track.firstElementChild.getAttribute('data-sequence'));
             const prevItemIndex = (firstItemIndex - 1 + this.originalItems.length) % this.originalItems.length;
@@ -747,7 +719,6 @@ class InfiniteSlider {
         this.isDragging = false;
         this.track.style.cursor = 'grab';
         
-        // Resetuj stan kierunku
         this.dragDirection = null;
         this.isDirectionSet = false;
         
@@ -763,8 +734,6 @@ class InfiniteSlider {
         
         const velocityStrength = Math.abs(initialVelocity);
         const direction = initialVelocity > 0 ? 1 : -1;
-        
-        // console.log( velocityStrength )
 
         let elementsToMove = 0;
         if (velocityStrength > 14) {
@@ -777,6 +746,7 @@ class InfiniteSlider {
             elementsToMove = 1;
         }
         
+        // Oblicz targetOffset tak samo jak dla infinite
         const currentElementOffset = this.currentOffset - this.baseOffset;
         const currentElementsMoved = Math.round(currentElementOffset / this.itemWidth);
         
@@ -787,7 +757,9 @@ class InfiniteSlider {
             targetElementsMoved = currentElementsMoved + (elementsToMove * direction);
         }
         
-        const targetOffset = this.baseOffset + (targetElementsMoved * this.itemWidth);
+        let targetOffset = this.baseOffset + (targetElementsMoved * this.itemWidth);
+        if (!this.options.infinite) targetOffset = this.clampOffset(targetOffset);
+        
         const distanceToTarget = targetOffset - this.currentOffset;
         
         if (Math.abs(distanceToTarget) < 5) {
@@ -805,7 +777,9 @@ class InfiniteSlider {
     animateMomentum() {
         if (!this.isMomentumAnimating) return;
         
-        this.currentOffset += this.velocity;
+        const newOffset = this.currentOffset + this.velocity;
+        this.currentOffset = this.clampOffset(newOffset); // borders
+        
         this.checkAndAddElements();
         this.updateTransform();
         
@@ -824,7 +798,7 @@ class InfiniteSlider {
         const totalMove = this.currentOffset - this.baseOffset;
         const elementsMoved = Math.round(totalMove / this.itemWidth);
         this.baseOffset += elementsMoved * this.itemWidth;
-        this.currentOffset = this.baseOffset;
+        this.currentOffset = this.clampOffset(this.baseOffset);
         
         this.updateTransform();
         
@@ -839,7 +813,7 @@ class InfiniteSlider {
         const elementsMoved = Math.round(totalMove / this.itemWidth);
         
         this.baseOffset += elementsMoved * this.itemWidth;
-        this.currentOffset = this.baseOffset;
+        this.currentOffset = this.clampOffset(this.baseOffset);
         
         this.track.style.transition = 'transform 0.3s ease-out';
         this.updateTransform();
@@ -881,17 +855,14 @@ class InfiniteSlider {
         this.stopAutoAnimation();
     }
 
-    // Metoda do zmiany kierunku slidera
     setDirection(direction) {
         this.options.direction = direction;
     }
 
-    // Metoda do zmiany progu rozpoznawania kierunku
     setDirectionThreshold(threshold) {
         this.dragDirectionThreshold = threshold;
     }
 
-    // NOWE METODY API dla wheel scroll
     enableWheelScroll() {
         this.options.enableWheelScroll = true;
     }
@@ -901,7 +872,6 @@ class InfiniteSlider {
     }
 
     setWheelSensitivity(sensitivity) {
-        // sensitivity: 0.1 - bardzo delikatne, 1.0 - normalne, 2.0 - bardzo czułe
         this.wheelSensitivity = Math.max(0.1, Math.min(5.0, sensitivity));
     }
 
@@ -919,7 +889,6 @@ sliders.forEach((slider, i) => {
 
     let options = {};
     
-    // Sprawdź opcje z klas CSS
     if (slider.classList.contains('arcanov-slider--infinite-loop')) {
         options.infinite = true;
     }
@@ -933,7 +902,6 @@ sliders.forEach((slider, i) => {
         options.startPosition = i % 2 == 0 ? { x: -400 } : undefined;
     }
 
-    // Pobierz konfigurację z data-config (nowe opcje z panelu WordPress)
     const configData = slider.getAttribute('data-config');
     let config = {};
     if (configData) {
@@ -944,39 +912,29 @@ sliders.forEach((slider, i) => {
         }
     }
 
-    // Domyślnie wszystkie slidery są poziome
-    // To oznacza że reagują tylko na poziome ruchy palcem
-    // Pionowe ruchy pozwalają na normalny scroll strony
     options.direction = 'horizontal';
-
-    // Włącz wheel scroll domyślnie (można wyłączyć przez CSS klasę)
     options.enableWheelScroll = !slider.classList.contains('arcanov-slider--no-wheel-scroll');
 
-    // Utwórz instancję slidera
     const sliderInstance = new InfiniteSlider(slider, options);
     
-    // Dodaj do globalnego obiektu dla dostępu z zewnątrz
     if (!window.arcanovSliders) {
         window.arcanovSliders = {};
     }
     window.arcanovSliders[sliderId] = sliderInstance;
 
-    // Auto-start funkcji na podstawie konfiguracji
     setTimeout(() => {
         if (config.autoSlideshow && config.autoSlideshow.enabled) {
-            // console.log(`🎭 Auto-starting slideshow for ${sliderId}:`, config.autoSlideshow);
             sliderInstance.startSlideshow(
                 config.autoSlideshow.direction, 
                 config.autoSlideshow.interval
             );
         } else if (config.autoAnimation && config.autoAnimation.enabled) {
-            // console.log(`🎬 Auto-starting animation for ${sliderId}:`, config.autoAnimation);
             sliderInstance.startAutoAnimation(
                 config.autoAnimation.direction, 
                 config.autoAnimation.speed
             );
         }
-    }, 500); // Małe opóźnienie żeby slider się w pełni zainicjalizował
+    }, 500);
 });
 
 // API dla zewnętrznych skryptów

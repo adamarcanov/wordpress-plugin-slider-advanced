@@ -1,41 +1,84 @@
 .arcanov-slider {
+    position: relative;
     width: 100%;
     overflow: hidden;
 
     .arcanov-slider__row {
+        position: relative;
+        margin: 0 auto;
+        
         display: flex;
         flex-wrap: nowrap;
         flex-direction: row; // if x
-        // flex-direction: column; // if y
         align-items: stretch; // vertical align
         justify-content: flex-start; // horizontal align
         
-        // display: table;
-        position: relative;
-        margin: 0 auto;
-        opacity: 1 !important;
-        // transition: opacity .5s ease-in;
-
         .arcanov-slider__slide {
-            // display: table-cell; // stay in position before load js
-
             > div {
                 height: 100%;
             }
         }
+    }
 
-        &.loaded {
-            // opacity: 1;
+    // Wskazówki granic dla trybu non-infinite
+    &:not(.arcanov-slider--infinite-loop) {
+        // Gradient wskazujący początek (lewa strona)
+        // &.arcanov-slider--at-start::before {
+        //     content: '';
+        //     position: absolute;
+        //     left: 0;
+        //     top: 0;
+        //     bottom: 0;
+        //     width: 20px;
+        //     background: linear-gradient(to right, rgba(0,0,0,0.1), transparent);
+        //     pointer-events: none;
+        //     z-index: 2;
+        // }
 
-            .arcanov-slider__slide {
-                // display: block;
-                // float: left;
+        // // Gradient wskazujący koniec (prawa strona)
+        // &.arcanov-slider--at-end::after {
+        //     content: '';
+        //     position: absolute;
+        //     right: 0;
+        //     top: 0;
+        //     bottom: 0;
+        //     width: 20px;
+        //     background: linear-gradient(to left, rgba(0,0,0,0.1), transparent);
+        //     pointer-events: none;
+        //     z-index: 2;
+        // }
+
+        // // Wskazówki gdy nie jesteśmy na żadnej granicy
+        // &:not(.arcanov-slider--at-start):not(.arcanov-slider--at-end) {
+        //     &::before, &::after {
+        //         content: '';
+        //         position: absolute;
+        //         top: 0;
+        //         bottom: 0;
+        //         width: 10px;
+        //         pointer-events: none;
+        //         z-index: 2;
+        //     }
+
+        //     &::before {
+        //         left: 0;
+        //         background: linear-gradient(to right, rgba(255,255,255,0.8), transparent);
+        //     }
+
+        //     &::after {
+        //         right: 0;
+        //         background: linear-gradient(to left, rgba(255,255,255,0.8), transparent);
+        //     }
+        // }
+
+        .arcanov-slider__navigation--next,
+        .arcanov-slider__navigation--prev {
+            cursor: pointer;
+            
+            &.disabled {
+                opacity: 0.3;
+                cursor: not-allowed;
             }
         }
     }
-}
-
-.arcanov-slider__navigation--next,
-.arcanov-slider__navigation--prev {
-    cursor: pointer;
 }

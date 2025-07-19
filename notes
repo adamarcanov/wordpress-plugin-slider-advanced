@@ -1,0 +1,1 @@
+chciałbym żeby na froncie działała opcja non-infinite gdy nie zaznaczamy checkboxa "Infinite Loop". Slider wtedy powinien nie duplikować elementów no i mieć granicę start i end. Narazie tyle i zrób to najprościej z wykorzystaniem dotychczasowych rozwiązań.
