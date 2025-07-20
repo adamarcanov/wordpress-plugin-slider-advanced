@@ -108,8 +108,6 @@ registerBlockType( name, {
         const { updateBlockAttributes } = dispatch('core/block-editor')
 
         const style = JSON.parse( attributes.style )
-        // if ( style.height && style.height.include('px') ) style.minHeight = style.height ? style.height : null
-        // if ( style.width && style.width.include('px') ) style.minWidth = style.width ? style.width : null
         
         style.paddingLeft = spacing ? spacing : null
         style.paddingRight = spacing ? spacing : null
@@ -117,14 +115,17 @@ registerBlockType( name, {
         keys(style).forEach( key => !style[key] && delete style[key] )
 
         // set default width
-        const defaultWidth = '100vw'
+        const defaultWidth = '500px'
         if ( !style.width ) {
             style.width = defaultWidth
+            style.minWidth = defaultWidth
             setAttributes({ style: JSON.stringify(style) })
         }
-        
-        if ( !style.maxWidth ) {
-            style.maxWidth = '100%'
+
+        // set default min-height
+        const defaultMinHeight = '300px'
+        if ( !style.minHeight ) {
+            style.minHeight = defaultMinHeight
             setAttributes({ style: JSON.stringify(style) })
         }
 
@@ -149,7 +150,6 @@ registerBlockType( name, {
         const children = blocksByClientId ? blocksByClientId.innerBlocks : null;
         if ( children && children.length > 0 ) children.forEach( child => updateBlockAttributes(child.clientId, { style: JSON.stringify(style) } ));
 
-        // useInnerBlocksProps setup
         const blockProps = useBlockProps();
         const innerBlocksProps = useInnerBlocksProps({}, {
             allowedBlocks: [ 'arcanov/slider-element' ],
@@ -332,99 +332,112 @@ registerBlockType( name, {
 
                     <PanelBody title={ __( 'Slide Dimensions' ) }>
                         <div style={{ paddingBottom: '15px' }}>
-                            <HeightControl
-                                label={ __( 'Each slide - width') }
-                                onChange={ width => {
-                                    style.width = width // .replace(/[%]|(vh)/g, 'vw')
-                                    if ( width.indexOf('px') > -1 ) {
-                                        style.minWidth = null
+                            <CheckboxControl
+                                label={ __( 'Full Width (100vw)' ) }
+                                checked={ style.width === '100vw' }
+                                onChange={ isFullWidth => {
+                                    if (isFullWidth) {
+                                        style.width = '100vw'
+                                        style.minWidth = '100vw'
                                     } else {
-                                        style.minWidth = width
+                                        style.width = '300px' // default fallback
+                                        style.minWidth = '300px'
                                     }
                                     setAttributes({ style: JSON.stringify(style) })
                                 }}
-                                value={ style.width }
+                                help={ __( 'Make slides take full viewport width' ) }
                             />
+                            
+                            {/* Pokaż range control tylko gdy nie jest full width */}
+                            { style.width !== '100vw' && (
+                                <>
+                                    <RangeControl
+                                        label={ __( 'Slide Width (px)' ) }
+                                        value={ parseInt(style.width) || 300 }
+                                        onChange={ width => {
+                                            style.width = `${width}px`
+                                            style.minWidth = `${width}px`
+                                            setAttributes({ style: JSON.stringify(style) })
+                                        }}
+                                        min={ 50 }
+                                        max={ 1000 }
+                                        step={ 10 }
+                                    />
+                                    
+                                    <div style={{ marginTop: '5px', fontSize: '12px', color: '#666' }}>
+                                        { __( 'Current width:' ) } { style.width || '300px' }
+                                    </div>
+                                </>
+                            )}
+                            
                             <Button
                                 onClick={ () => {
-                                    style.width = defaultWidth
-                                    style.minWidth = defaultWidth
+                                    style.width = '300px'
+                                    style.minWidth = '300px'
                                     setAttributes({ style: JSON.stringify(style) }) 
                                 }}
                                 disabled={ false }
                                 isSmall
                                 isDefault
+                                style={{ marginTop: '10px' }}
                             >
-                                { __( 'Reset width' ) }
+                                { __( 'Reset to default' ) }
                             </Button>
                         </div>
 
-                        {/* <div style={{ paddingBottom: '15px' }}>
-                            <HeightControl
-                                label={ __( 'Each slide - min width') }
-                                onChange={ width => {
-                                    style.minWidth = width // .replace(/[%]|(vh)/g, 'vw')
-                                    setAttributes({ style: JSON.stringify(style) })
-                                }}
-                                value={ style.minWidth }
-                            />
-                            <Button
-                                onClick={ () => {
-                                    style.minWidth = null
-                                    setAttributes({ style: JSON.stringify(style) }) 
-                                }}
-                                disabled={ false }
-                                isSmall
-                                isDefault
-                            >
-                                { __( 'Reset min width' ) }
-                            </Button>
-                        </div> */}
-
                         <div style={{ paddingBottom: '15px' }}>
-                            <HeightControl
-                                label={ __( 'Each slide - height') }
-                                onChange={ height => {
-                                    style.height = height // .replace(/[%]|(vw)/g, 'vh')
+                            <CheckboxControl
+                                label={ __( 'Window Height (100vh)' ) }
+                                checked={ style.minHeight === '100vh' }
+                                onChange={ isWindowHeight => {
+                                    if (isWindowHeight) {
+                                        style.minHeight = '100vh'
+                                        style.height = '100vh'
+                                    } else {
+                                        style.minHeight = '200px' // default fallback
+                                        style.height = null
+                                    }
                                     setAttributes({ style: JSON.stringify(style) })
                                 }}
-                                value={ style.height }
-                                __experimentalUseCustomUnits={ true }
+                                help={ __( 'Make slides take full window height' ) }
                             />
+                            
+                            {/* Pokaż range control tylko gdy nie jest window height */}
+                            { style.minHeight !== '100vh' && (
+                                <>
+                                    <RangeControl
+                                        label={ __( 'Min Height (px)' ) }
+                                        value={ parseInt(style.minHeight) || 200 }
+                                        onChange={ height => {
+                                            style.minHeight = `${height}px`
+                                            style.height = null // usuń fixed height
+                                            setAttributes({ style: JSON.stringify(style) })
+                                        }}
+                                        min={ 50 }
+                                        max={ 800 }
+                                        step={ 10 }
+                                    />
+                                    
+                                    <div style={{ marginTop: '5px', fontSize: '12px', color: '#666' }}>
+                                        { __( 'Current min-height:' ) } { style.minHeight || '200px' }
+                                    </div>
+                                </>
+                            )}
+                            
                             <Button
                                 onClick={ () => {
+                                    style.minHeight = '200px'
                                     style.height = null
                                     setAttributes({ style: JSON.stringify(style) }) 
                                 }}
                                 disabled={ false }
                                 isSmall
                                 isDefault
+                                style={{ marginTop: '10px' }}
                             >
-                                { __( 'Reset height' ) }
+                                { __( 'Reset to default' ) }
                             </Button>
                         </div>
-
-                        {/* <div style={{ paddingBottom: '15px' }}>
-                            <HeightControl
-                                label={ __( 'Each slide - min height') }
-                                onChange={ height => {
-                                    style.minHeight = height // .replace(/[%]|(vw)/g, 'vh')
-                                    setAttributes({ style: JSON.stringify(style) })
-                                }}
-                                value={ style.minHeight }
-                            />
-                            <Button
-                                onClick={ () => {
-                                    style.minHeight = null
-                                    setAttributes({ style: JSON.stringify(style) }) 
-                                }}
-                                disabled={ false }
-                                isSmall
-                                isDefault
-                            >
-                                { __( 'Reset min height' ) }
-                            </Button>
-                        </div> */}
                     </PanelBody>
 
                     <PanelBody title={ __( 'Spacing' ) }>
@@ -438,6 +451,7 @@ registerBlockType( name, {
                             disabled={ false }
                             isSmall
                             isDefault
+                            style={{ marginTop: '10px' }}
                         >
                             { __( 'Reset spacing' ) }
                         </Button>

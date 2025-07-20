@@ -14,6 +14,8 @@
         justify-content: flex-start; // horizontal align
         
         .arcanov-slider__slide {
+            max-width: 100vw;
+            
             > div {
                 height: 100%;
             }
