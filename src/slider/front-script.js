@@ -30,7 +30,8 @@ class InfiniteSlider {
         this.startY = 0;
         this.startOffset = 0;
         this.visibleItemsOffset = 8; // Number of items to show on each side in infinite mode
-        
+        this.visibleItemsOffsetRight = 8; // Number of items to show on the right side in infinite mode
+
         // Direction detection properties
         this.dragDirection = null;
         this.dragDirectionThreshold = 5;
@@ -775,7 +776,7 @@ class InfiniteSlider {
             }
         }
         
-        const rightThreshold = -this.itemWidth * (this.visibleItems - 8); // 8 items on right side
+        const rightThreshold = -this.itemWidth * (this.visibleItems - this.visibleItemsOffsetRight);
         if (this.currentOffset < rightThreshold) {
             const lastItemIndex = parseInt(this.track.lastElementChild.getAttribute('data-sequence'));
             const nextItemIndex = (lastItemIndex + 1) % this.originalItems.length;

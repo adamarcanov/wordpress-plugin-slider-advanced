@@ -108,8 +108,8 @@ registerBlockType( name, {
         const { updateBlockAttributes } = dispatch('core/block-editor')
 
         const style = JSON.parse( attributes.style )
-        if ( style.height && style.height.include('px') ) style.minHeight = style.height ? style.height : null
-        if ( style.width && style.width.include('px') ) style.minWidth = style.width ? style.width : null
+        // if ( style.height && style.height.include('px') ) style.minHeight = style.height ? style.height : null
+        // if ( style.width && style.width.include('px') ) style.minWidth = style.width ? style.width : null
         
         style.paddingLeft = spacing ? spacing : null
         style.paddingRight = spacing ? spacing : null
@@ -331,6 +331,7 @@ registerBlockType( name, {
                                 label={ __( 'Each slide - width') }
                                 onChange={ width => {
                                     style.width = width // .replace(/[%]|(vh)/g, 'vw')
+                                    style.minWidth = width
                                     setAttributes({ style: JSON.stringify(style) })
                                 }}
                                 value={ style.width }
@@ -338,6 +339,7 @@ registerBlockType( name, {
                             <Button
                                 onClick={ () => {
                                     style.width = defaultWidth
+                                    style.minWidth = defaultWidth
                                     setAttributes({ style: JSON.stringify(style) }) 
                                 }}
                                 disabled={ false }
@@ -348,7 +350,7 @@ registerBlockType( name, {
                             </Button>
                         </div>
 
-                        <div style={{ paddingBottom: '15px' }}>
+                        {/* <div style={{ paddingBottom: '15px' }}>
                             <HeightControl
                                 label={ __( 'Each slide - min width') }
                                 onChange={ width => {
@@ -368,13 +370,14 @@ registerBlockType( name, {
                             >
                                 { __( 'Reset min width' ) }
                             </Button>
-                        </div>
+                        </div> */}
 
                         <div style={{ paddingBottom: '15px' }}>
                             <HeightControl
                                 label={ __( 'Each slide - height') }
                                 onChange={ height => {
                                     style.height = height // .replace(/[%]|(vw)/g, 'vh')
+                                    style.minHeight = height
                                     setAttributes({ style: JSON.stringify(style) })
                                 }}
                                 value={ style.height }
@@ -383,6 +386,7 @@ registerBlockType( name, {
                             <Button
                                 onClick={ () => {
                                     style.height = null
+                                    style.minHeight = null
                                     setAttributes({ style: JSON.stringify(style) }) 
                                 }}
                                 disabled={ false }
@@ -393,7 +397,7 @@ registerBlockType( name, {
                             </Button>
                         </div>
 
-                        <div style={{ paddingBottom: '15px' }}>
+                        {/* <div style={{ paddingBottom: '15px' }}>
                             <HeightControl
                                 label={ __( 'Each slide - min height') }
                                 onChange={ height => {
@@ -413,7 +417,7 @@ registerBlockType( name, {
                             >
                                 { __( 'Reset min height' ) }
                             </Button>
-                        </div>
+                        </div> */}
                     </PanelBody>
 
                     <PanelBody title={ __( 'Spacing' ) }>
