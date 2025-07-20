@@ -333,7 +333,7 @@ registerBlockType( name, {
                     <PanelBody title={ __( 'Slide Dimensions' ) }>
                         <div style={{ paddingBottom: '15px' }}>
                             <CheckboxControl
-                                label={ __( 'Full Width (100vw)' ) }
+                                label={ __( 'Window Width' ) }
                                 checked={ style.width === '100vw' }
                                 onChange={ isFullWidth => {
                                     if (isFullWidth) {
@@ -387,7 +387,7 @@ registerBlockType( name, {
 
                         <div style={{ paddingBottom: '15px' }}>
                             <CheckboxControl
-                                label={ __( 'Window Height (100vh)' ) }
+                                label={ __( 'Window Height' ) }
                                 checked={ style.minHeight === '100vh' }
                                 onChange={ isWindowHeight => {
                                     if (isWindowHeight) {
