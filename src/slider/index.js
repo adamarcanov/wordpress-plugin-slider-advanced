@@ -117,9 +117,14 @@ registerBlockType( name, {
         keys(style).forEach( key => !style[key] && delete style[key] )
 
         // set default width
-        const defaultWidth = null
+        const defaultWidth = '100vw'
         if ( !style.width ) {
             style.width = defaultWidth
+            setAttributes({ style: JSON.stringify(style) })
+        }
+        
+        if ( !style.maxWidth ) {
+            style.maxWidth = '100%'
             setAttributes({ style: JSON.stringify(style) })
         }
 
@@ -331,7 +336,11 @@ registerBlockType( name, {
                                 label={ __( 'Each slide - width') }
                                 onChange={ width => {
                                     style.width = width // .replace(/[%]|(vh)/g, 'vw')
-                                    style.minWidth = width
+                                    if ( width.indexOf('px') > -1 ) {
+                                        style.minWidth = null
+                                    } else {
+                                        style.minWidth = width
+                                    }
                                     setAttributes({ style: JSON.stringify(style) })
                                 }}
                                 value={ style.width }
@@ -377,7 +386,6 @@ registerBlockType( name, {
                                 label={ __( 'Each slide - height') }
                                 onChange={ height => {
                                     style.height = height // .replace(/[%]|(vw)/g, 'vh')
-                                    style.minHeight = height
                                     setAttributes({ style: JSON.stringify(style) })
                                 }}
                                 value={ style.height }
@@ -386,7 +394,6 @@ registerBlockType( name, {
                             <Button
                                 onClick={ () => {
                                     style.height = null
-                                    style.minHeight = null
                                     setAttributes({ style: JSON.stringify(style) }) 
                                 }}
                                 disabled={ false }
