@@ -350,7 +350,7 @@ registerBlockType( name, {
                                 <>
                                     <RangeControl
                                         label={ __( 'Slide Width (px)' ) }
-                                        value={ parseInt(style.width) || 300 }
+                                        value={ parseInt(style.width) || parseInt(defaultWidth) }
                                         onChange={ width => {
                                             style.width = `${width}px`
                                             setAttributes({ style: JSON.stringify(style) })
@@ -361,14 +361,14 @@ registerBlockType( name, {
                                     />
                                     
                                     <div style={{ marginTop: '5px', fontSize: '12px', color: '#666' }}>
-                                        { __( 'Current width:' ) } { style.width || '300px' }
+                                        { __( 'Current width:' ) } { style.width || defaultWidth }
                                     </div>
                                 </>
                             )}
                             
                             <Button
                                 onClick={ () => {
-                                    style.width = '300px'
+                                    style.width = defaultWidth
                                     setAttributes({ style: JSON.stringify(style) }) 
                                 }}
                                 disabled={ false }
@@ -389,7 +389,7 @@ registerBlockType( name, {
                                         style.minHeight = '100vh'
                                         style.height = '100vh'
                                     } else {
-                                        style.minHeight = '200px' // default fallback
+                                        style.minHeight = defaultMinHeight
                                         style.height = null
                                     }
                                     setAttributes({ style: JSON.stringify(style) })
@@ -402,26 +402,26 @@ registerBlockType( name, {
                                 <>
                                     <RangeControl
                                         label={ __( 'Min Height (px)' ) }
-                                        value={ parseInt(style.minHeight) || 200 }
+                                        value={ parseInt(style.minHeight) || parseInt(defaultMinHeight) }
                                         onChange={ height => {
                                             style.minHeight = `${height}px`
                                             style.height = null // usuń fixed height
                                             setAttributes({ style: JSON.stringify(style) })
                                         }}
                                         min={ 50 }
-                                        max={ 800 }
+                                        max={ 1000 }
                                         step={ 10 }
                                     />
                                     
                                     <div style={{ marginTop: '5px', fontSize: '12px', color: '#666' }}>
-                                        { __( 'Current min-height:' ) } { style.minHeight || '200px' }
+                                        { __( 'Current min-height:' ) } { style.minHeight || defaultMinHeight }
                                     </div>
                                 </>
                             )}
                             
                             <Button
                                 onClick={ () => {
-                                    style.minHeight = '200px'
+                                    style.minHeight = defaultMinHeight
                                     style.height = null
                                     setAttributes({ style: JSON.stringify(style) }) 
                                 }}
