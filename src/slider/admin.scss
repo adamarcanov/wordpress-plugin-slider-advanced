@@ -12,6 +12,7 @@
         .wp-block-arcanov-slider-element {
             display: inline-block;
             vertical-align: top;
+            flex-shrink: 0; // prevent shrinking
         }
     }
 

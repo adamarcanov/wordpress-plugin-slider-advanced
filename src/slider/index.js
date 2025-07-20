@@ -118,7 +118,6 @@ registerBlockType( name, {
         const defaultWidth = '500px'
         if ( !style.width ) {
             style.width = defaultWidth
-            style.minWidth = defaultWidth
             setAttributes({ style: JSON.stringify(style) })
         }
 
@@ -338,10 +337,8 @@ registerBlockType( name, {
                                 onChange={ isFullWidth => {
                                     if (isFullWidth) {
                                         style.width = '100vw'
-                                        style.minWidth = '100vw'
                                     } else {
                                         style.width = '300px' // default fallback
-                                        style.minWidth = '300px'
                                     }
                                     setAttributes({ style: JSON.stringify(style) })
                                 }}
@@ -356,7 +353,6 @@ registerBlockType( name, {
                                         value={ parseInt(style.width) || 300 }
                                         onChange={ width => {
                                             style.width = `${width}px`
-                                            style.minWidth = `${width}px`
                                             setAttributes({ style: JSON.stringify(style) })
                                         }}
                                         min={ 50 }
@@ -373,7 +369,6 @@ registerBlockType( name, {
                             <Button
                                 onClick={ () => {
                                     style.width = '300px'
-                                    style.minWidth = '300px'
                                     setAttributes({ style: JSON.stringify(style) }) 
                                 }}
                                 disabled={ false }
