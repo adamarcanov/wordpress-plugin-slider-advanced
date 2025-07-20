@@ -108,8 +108,8 @@ registerBlockType( name, {
         const { updateBlockAttributes } = dispatch('core/block-editor')
 
         const style = JSON.parse( attributes.style )
-        if ( style.height && style.height.indexOf('px') > -1 ) style.minHeight = style.height ? style.height : null
-        if ( style.width && style.width.indexOf('px') > -1 ) style.minWidth = style.width ? style.width : null
+        if ( style.height && style.height.include('px') ) style.minHeight = style.height ? style.height : null
+        if ( style.width && style.width.include('px') ) style.minWidth = style.width ? style.width : null
         
         style.paddingLeft = spacing ? spacing : null
         style.paddingRight = spacing ? spacing : null
@@ -330,7 +330,7 @@ registerBlockType( name, {
                             <HeightControl
                                 label={ __( 'Each slide - width') }
                                 onChange={ width => {
-                                    style.width = width.replace(/[%]|(vh)/g, 'vw')
+                                    style.width = width // .replace(/[%]|(vh)/g, 'vw')
                                     setAttributes({ style: JSON.stringify(style) })
                                 }}
                                 value={ style.width }
@@ -352,7 +352,7 @@ registerBlockType( name, {
                             <HeightControl
                                 label={ __( 'Each slide - min width') }
                                 onChange={ width => {
-                                    style.minWidth = width.replace(/[%]|(vh)/g, 'vw')
+                                    style.minWidth = width // .replace(/[%]|(vh)/g, 'vw')
                                     setAttributes({ style: JSON.stringify(style) })
                                 }}
                                 value={ style.minWidth }
@@ -374,7 +374,7 @@ registerBlockType( name, {
                             <HeightControl
                                 label={ __( 'Each slide - height') }
                                 onChange={ height => {
-                                    style.height = height.replace(/[%]|(vw)/g, 'vh')
+                                    style.height = height // .replace(/[%]|(vw)/g, 'vh')
                                     setAttributes({ style: JSON.stringify(style) })
                                 }}
                                 value={ style.height }
@@ -397,7 +397,7 @@ registerBlockType( name, {
                             <HeightControl
                                 label={ __( 'Each slide - min height') }
                                 onChange={ height => {
-                                    style.minHeight = height.replace(/[%]|(vw)/g, 'vh')
+                                    style.minHeight = height // .replace(/[%]|(vw)/g, 'vh')
                                     setAttributes({ style: JSON.stringify(style) })
                                 }}
                                 value={ style.minHeight }

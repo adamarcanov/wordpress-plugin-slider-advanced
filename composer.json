@@ -1,7 +1,7 @@
 {
   "name": "adamarcanov/wordpress-plugin-slider-advanced",
   "type": "wordpress-plugin",
-  "description": "Slider",
+  "description": "A powerful and flexible slider plugin for WordPress, designed to create stunning image and content sliders with ease.",
   "homepage": "https://arcanov.com",
   "authors": [
     {
