@@ -4,11 +4,10 @@ class InfiniteSlider {
         this.track = container.querySelector('.arcanov-slider__row');
         this.sliderId = container.getAttribute('slider-id');
         
-        // Get styles from data-style
+        // Get styles and config
         const styleData = container.getAttribute('data-style');
         this.styleConfig = styleData ? JSON.parse(styleData) : {};
         
-        // Get configuration from data-config
         const configData = container.getAttribute('data-config');
         let config = {};
         if (configData) {
@@ -21,25 +20,25 @@ class InfiniteSlider {
         
         // Get all slider elements
         this.originalItems = Array.from(this.track.children);
-        this.itemWidth = this.calculateItemWidth();
         
-        this.currentOffset = 0;
-        this.baseOffset = 0;
+        // NOWY PROSTY MODEL:
+        this.itemWidths = [];           // [150, 300, 120, 450] - szerokość każdego elementu
+        this.elementPositions = [];     // [0, 150, 450, 570, 1020] - gdzie zaczyna się każdy element
+        this.totalContentWidth = 0;    // 1020 - całkowita szerokość
+        this.currentPosition = 0;      // gdzie jesteśmy (w pikselach od początku)
+        
+        // Oblicz wymiary
+        this.calculateDimensions();
+        
+        this.containerWidth = this.container.offsetWidth;
+        
+        // Drag properties
         this.isDragging = false;
-        this.startX = 0;
-        this.startY = 0;
-        this.startOffset = 0;
-        this.visibleItemsOffset = 8; // Number of items to show on each side in infinite mode
-        this.visibleItemsOffsetRight = 8; // Number of items to show on the right side in infinite mode
-
-        // Direction detection properties
+        this.dragStartX = 0;
+        this.dragStartPosition = 0;
         this.dragDirection = null;
-        this.dragDirectionThreshold = 5;
         this.isDirectionSet = false;
-        
-        // Hover/active properties
-        this.isHovered = false;
-        this.lastHoverTime = 0;
+        this.dragDirectionThreshold = 5;
         
         // Momentum properties
         this.isMomentumAnimating = false;
@@ -47,24 +46,23 @@ class InfiniteSlider {
         this.friction = 0.92;
         this.minVelocity = 0.5;
         
+        // Velocity tracking
+        this.lastPositions = [];
+        this.maxHistoryLength = 5;
+        
         // Auto-animation properties
         this.isAutoAnimating = false;
         this.autoDirection = 1;
-        this.autoSpeed = options.autoSpeed || 50;
+        this.autoSpeed = 50;
         this.autoVelocity = 0;
         this.shouldResumeAuto = false;
         
         // Auto-slideshow properties
         this.isSlideshow = false;
-        this.slideshowInterval = options.slideshowInterval || 3000;
+        this.slideshowInterval = 3000;
         this.slideshowTimer = null;
-        this.slideshowProgressStart = 0;
         this.slideshowDirection = 1;
         this.shouldResumeSlideshow = false;
-        
-        // Velocity tracking
-        this.lastPositions = [];
-        this.maxHistoryLength = 5;
         
         // Wheel scroll properties
         this.isWheelScrolling = false;
@@ -72,23 +70,24 @@ class InfiniteSlider {
         this.wheelThreshold = 50;
         this.wheelTimeout = null;
         this.wheelDebounceTime = 150;
-
-        // Resize debouncing properties
+        
+        // Hover/active properties
+        this.isHovered = false;
+        
+        // Resize properties
         this.resizeTimeout = null;
-        this.resizeDebounceTime = 1000; // 1 sekunda
+        this.resizeDebounceTime = 1000;
         this.isResizing = false;
         
         this.options = {
             infinite: config.isInfiniteLoop !== false,
-            steps: options.steps || false,
-            animating: options.animating || false,
-            startPosition: options.startPosition || null,
             direction: options.direction || 'horizontal',
             enableWheelScroll: config.enableWheelScroll !== false
         };
 
-        this.maxOffset = 0; // START
-        this.minOffset = 0; // END
+        // Boundaries dla non-infinite
+        this.minPosition = 0;
+        this.maxPosition = Math.max(0, this.totalContentWidth - this.containerWidth);
 
         this.init();
         this.setupEventListeners();
@@ -98,9 +97,30 @@ class InfiniteSlider {
         window.addEventListener('resize', () => this.handleResizeDebounced());
     }
 
-    calculateItemWidth() {
-        if (this.originalItems.length === 0) return 200;
+    // NOWA PROSTA FUNKCJA: Oblicz wszystkie wymiary
+    calculateDimensions() {
+        this.itemWidths = [];
+        this.elementPositions = [0]; // Zaczyna się od 0
+        this.totalContentWidth = 0;
         
+        this.originalItems.forEach((item, index) => {
+            const width = this.measureElementWidth(item);
+            this.itemWidths.push(width);
+            this.totalContentWidth += width;
+            // Dodaj pozycję następnego elementu
+            this.elementPositions.push(this.totalContentWidth);
+        });
+        
+        console.log(`📐 Slider ${this.sliderId}:`, {
+            itemWidths: this.itemWidths,
+            elementPositions: this.elementPositions,
+            totalContentWidth: this.totalContentWidth
+        });
+    }
+
+    // Zmierz szerokość elementu
+    measureElementWidth(element) {
+        // Sprawdź czy jest zdefiniowana w styleConfig
         if (this.styleConfig.width) {
             if (this.styleConfig.width.includes('px')) {
                 return parseInt(this.styleConfig.width);
@@ -113,81 +133,270 @@ class InfiniteSlider {
             }
         }
         
-        return this.originalItems[0].offsetWidth || 200;
+        // Zmierz naturalną szerokość
+        const width = element.offsetWidth || element.getBoundingClientRect().width || 200;
+        return Math.round(width);
+    }
+
+    // PROSTA FUNKCJA: Znajdź element w pozycji
+    getElementAtPosition(position) {
+        for (let i = 0; i < this.elementPositions.length - 1; i++) {
+            if (position >= this.elementPositions[i] && position < this.elementPositions[i + 1]) {
+                return i;
+            }
+        }
+        return Math.max(0, this.originalItems.length - 1);
+    }
+
+    // PROSTA FUNKCJA: Znajdź najbliższy element
+    getNearestElement(position) {
+        let nearestIndex = 0;
+        let smallestDistance = Infinity;
+        
+        for (let i = 0; i < this.originalItems.length; i++) {
+            const elementPosition = this.elementPositions[i];
+            const distance = Math.abs(position - elementPosition);
+            
+            if (distance < smallestDistance) {
+                smallestDistance = distance;
+                nearestIndex = i;
+            }
+        }
+        
+        return nearestIndex;
+    }
+
+    // PROSTA FUNKCJA: Clamp pozycji do granic
+    clampPosition(position) {
+        if (this.options.infinite) {
+            return position; // Infinite może być wszędzie
+        }
+        return Math.max(this.minPosition, Math.min(this.maxPosition, position));
+    }
+
+    // PROSTA FUNKCJA: Ustaw pozycję i update DOM
+    setPosition(position) {
+        this.currentPosition = this.clampPosition(position);
+        this.updateTransform();
+    }
+
+    // PROSTA FUNKCJA: Update transform
+    updateTransform() {
+        this.track.style.transform = `translateX(-${this.currentPosition}px)`;
+    }
+
+    // PROSTA FUNKCJA: Snap do elementu
+    snapToElement(elementIndex, animated = true) {
+        const targetPosition = this.elementPositions[elementIndex] || 0;
+        
+        if (animated) {
+            this.track.style.transition = 'transform 0.3s ease-out';
+            this.setPosition(targetPosition);
+            
+            setTimeout(() => {
+                this.track.style.transition = 'none';
+            }, 300);
+        } else {
+            this.setPosition(targetPosition);
+        }
+        
+        console.log(`📍 Snap do elementu ${elementIndex} (pozycja: ${targetPosition}px)`);
     }
 
     init() {
         this.containerWidth = this.container.offsetWidth;
         
-        if (this.options.infinite) {
-            this.visibleItems = Math.ceil(this.containerWidth / this.itemWidth) + this.visibleItemsOffset;
-            this.populateTrack();
-            this.baseOffset = -this.itemWidth * 4;
-            this.currentOffset = this.baseOffset;
-        } else {
-            this.visibleItems = this.originalItems.length;
-            const totalWidth = this.originalItems.length * this.itemWidth;
-            this.maxOffset = 0; // START
-            this.minOffset = this.containerWidth - totalWidth; // END
+        // Dla non-infinite, zaktualizuj boundaries
+        if (!this.options.infinite) {
+            this.maxPosition = Math.max(0, this.totalContentWidth - this.containerWidth);
+        }
+        
+        // Start na początku
+        this.setPosition(0);
+        
+        console.log(`✅ Slider ${this.sliderId} zainicjalizowany`);
+    }
+
+    // EVENT LISTENERS - uproszczone
+    setupEventListeners() {
+        // Mouse events
+        this.track.addEventListener('mousedown', (e) => this.startDrag(e));
+        document.addEventListener('mousemove', (e) => this.drag(e));
+        document.addEventListener('mouseup', () => this.endDrag());
+        this.track.addEventListener('dragstart', (e) => e.preventDefault());
+
+        // Touch events
+        this.track.addEventListener('touchstart', (e) => this.startDrag(e.touches[0]), { passive: false });
+        this.track.addEventListener('touchmove', (e) => {
+            if (this.isDragging && this.drag(e.touches[0])) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+        this.track.addEventListener('touchend', () => this.endDrag(), { passive: false });
+    }
+
+    // DRAG - uproszczone
+    startDrag(e) {
+        this.stopAllAnimations();
+        
+        this.isDragging = true;
+        this.dragStartX = e.clientX;
+        this.dragStartPosition = this.currentPosition;
+        this.track.style.cursor = 'grabbing';
+        
+        this.dragDirection = null;
+        this.isDirectionSet = false;
+        
+        // Reset velocity tracking
+        this.lastPositions = [];
+        this.addPositionToHistory(e.clientX, Date.now());
+        
+        console.log(`🖱️ Start drag na pozycji ${this.currentPosition}px`);
+    }
+
+    drag(e) {
+        if (!this.isDragging) return false;
+        
+        const deltaX = e.clientX - this.dragStartX;
+        const deltaY = e.clientY - (this.dragStartY || e.clientY);
+        
+        // Sprawdź kierunek tylko raz
+        if (!this.isDirectionSet) {
+            const absX = Math.abs(deltaX);
+            const absY = Math.abs(deltaY);
             
-            this.baseOffset = 0;
-            this.currentOffset = 0;
+            if (absX < this.dragDirectionThreshold && absY < this.dragDirectionThreshold) {
+                return false;
+            }
+            
+            this.dragDirection = absX > absY ? 'horizontal' : 'vertical';
+            this.isDirectionSet = true;
+            
+            // Sprawdź czy kierunek jest prawidłowy
+            if (this.options.direction === 'horizontal' && this.dragDirection !== 'horizontal') {
+                return false;
+            }
         }
         
-        if (this.options.startPosition && this.options.startPosition.x) {
-            this.currentOffset += this.options.startPosition.x;
+        if (this.dragDirection !== 'horizontal') {
+            return false;
         }
         
-        if (this.options.animating && this.options.animating.x) {
-            const speed = Math.abs(this.options.animating.x) * 100;
-            const direction = this.options.animating.x > 0 ? 1 : -1;
-            this.startAutoAnimation(direction, speed);
-        }
+        // Oblicz nową pozycję
+        const newPosition = this.dragStartPosition - deltaX; // Minus bo przesuwamy content w przeciwną stronę
+        this.setPosition(newPosition);
         
-        this.updateTransform();
+        // Track velocity
+        this.addPositionToHistory(e.clientX, Date.now());
+        
+        return true;
     }
 
-    populateTrack() {
-        const originalElements = Array.from(this.track.children);
-        this.track.innerHTML = '';
+    endDrag() {
+        if (!this.isDragging) return;
         
-        for (let i = 0; i < this.visibleItems; i++) {
-            const originalIndex = i % originalElements.length;
-            const clonedElement = originalElements[originalIndex].cloneNode(true);
-            clonedElement.setAttribute('data-sequence', originalIndex);
-            this.track.appendChild(clonedElement);
+        console.log(`🛑 End drag: ${this.dragStartPosition}px → ${this.currentPosition}px`);
+        
+        this.isDragging = false;
+        this.track.style.cursor = 'grab';
+        this.dragDirection = null;
+        this.isDirectionSet = false;
+        
+        const dragDistance = Math.abs(this.currentPosition - this.dragStartPosition);
+        
+        if (dragDistance < 10) {
+            // Minimalny ruch - snap do najbliższego elementu
+            const nearestElement = this.getNearestElement(this.currentPosition);
+            this.snapToElement(nearestElement);
+            return;
+        }
+        
+        // Oblicz velocity i uruchom momentum
+        const velocity = this.calculateVelocity();
+        this.startMomentum(velocity);
+    }
+
+    // MOMENTUM - uproszczone
+    startMomentum(velocity) {
+        if (isNaN(velocity) || !isFinite(velocity) || Math.abs(velocity) < 0.1) {
+            // Snap do najbliższego elementu
+            const nearestElement = this.getNearestElement(this.currentPosition);
+            this.snapToElement(nearestElement);
+            return;
+        }
+        
+        // Oblicz ile elementów przeskoczyć na podstawie velocity
+        const velocityStrength = Math.abs(velocity);
+        let elementsToMove = 0;
+        
+        if (velocityStrength > 10) elementsToMove = 3;
+        else if (velocityStrength > 5) elementsToMove = 2;
+        else if (velocityStrength > 1) elementsToMove = 1;
+        
+        if (elementsToMove === 0) {
+            const nearestElement = this.getNearestElement(this.currentPosition);
+            this.snapToElement(nearestElement);
+            return;
+        }
+        
+        // Znajdź docelowy element
+        const currentElement = this.getElementAtPosition(this.currentPosition);
+        const direction = velocity > 0 ? -1 : 1; // Velocity dodatnie = drag w prawo = idź w lewo
+        let targetElement = currentElement + (elementsToMove * direction);
+        
+        // Clamp do dostępnych elementów
+        targetElement = Math.max(0, Math.min(this.originalItems.length - 1, targetElement));
+        
+        console.log(`🚀 Momentum: ${currentElement} → ${targetElement} (velocity: ${velocity.toFixed(2)})`);
+        
+        this.snapToElement(targetElement);
+    }
+
+    // VELOCITY TRACKING
+    addPositionToHistory(x, timestamp) {
+        this.lastPositions.push({ x, timestamp });
+        
+        // Usuń stare pozycje (starsze niż 100ms)
+        const cutoff = timestamp - 100;
+        this.lastPositions = this.lastPositions.filter(pos => pos.timestamp > cutoff);
+        
+        if (this.lastPositions.length > this.maxHistoryLength) {
+            this.lastPositions = this.lastPositions.slice(-this.maxHistoryLength);
         }
     }
 
-    clampOffset(offset) {
-        if (this.options.infinite) return offset;
-        return Math.max(this.minOffset, Math.min(this.maxOffset, offset));
+    calculateVelocity() {
+        if (this.lastPositions.length < 2) return 0;
+        
+        const oldest = this.lastPositions[0];
+        const newest = this.lastPositions[this.lastPositions.length - 1];
+        
+        const deltaX = newest.x - oldest.x;
+        const deltaTime = newest.timestamp - oldest.timestamp;
+        
+        return deltaTime === 0 ? 0 : deltaX / deltaTime;
     }
 
-    addItemAtPosition(itemIndex, direction) {
-        if (!this.options.infinite) return;
+    // NAVIGATION - uproszczone
+    nextSlide() {
+        const currentElement = this.getElementAtPosition(this.currentPosition);
+        const nextElement = Math.min(this.originalItems.length - 1, currentElement + 1);
         
-        const originalElement = this.originalItems[itemIndex];
-        const clonedElement = originalElement.cloneNode(true);
-        clonedElement.setAttribute('data-sequence', itemIndex);
-
-        if (direction === 'right') {
-            this.track.appendChild(clonedElement);
-        } else {
-            this.track.insertBefore(clonedElement, this.track.firstChild);
+        if (nextElement !== currentElement) {
+            this.snapToElement(nextElement);
         }
     }
 
-    removeItem(direction) {
-        if (!this.options.infinite) return;
+    prevSlide() {
+        const currentElement = this.getElementAtPosition(this.currentPosition);
+        const prevElement = Math.max(0, currentElement - 1);
         
-        if (direction === 'right' && this.track.lastElementChild) {
-            this.track.removeChild(this.track.lastElementChild);
-        } else if (direction === 'left' && this.track.firstElementChild) {
-            this.track.removeChild(this.track.firstElementChild);
+        if (prevElement !== currentElement) {
+            this.snapToElement(prevElement);
         }
     }
 
+    // WHEEL SCROLL
     setupWheelListeners() {
         if (!this.options.enableWheelScroll) return;
         
@@ -201,32 +410,20 @@ class InfiniteSlider {
         const deltaY = e.deltaY;
         
         const isHorizontalScroll = Math.abs(deltaX) > Math.abs(deltaY);
-        const isSliderHorizontal = this.options.direction === 'horizontal';
         
-        if (!isHorizontalScroll || !isSliderHorizontal) {
+        if (!isHorizontalScroll || this.options.direction !== 'horizontal') {
             return;
         }
         
-        if (this.isSlideshow) {
-            this.pauseSlideshow();
-        }
-        if (this.isAutoAnimating) {
-            this.pauseAutoAnimation();
-        }
-        
+        this.stopAllAnimations();
         e.preventDefault();
         
         this.wheelAccumulator += deltaX;
         this.isWheelScrolling = true;
         
-        const sensitivity = 0.8;
-        const movement = deltaX * sensitivity;
-        
-        const newOffset = this.currentOffset - movement;
-        this.currentOffset = this.clampOffset(newOffset); // Apply boundaries
-        
-        this.checkAndAddElements();
-        this.updateTransform();
+        const movement = deltaX * 0.8;
+        const newPosition = this.currentPosition + movement;
+        this.setPosition(newPosition);
         
         if (this.wheelTimeout) {
             clearTimeout(this.wheelTimeout);
@@ -241,26 +438,14 @@ class InfiniteSlider {
         if (!this.isWheelScrolling) return;
         
         this.isWheelScrolling = false;
-        
-        const accumulatedMovement = Math.abs(this.wheelAccumulator);
-        
-        if (accumulatedMovement > this.wheelThreshold) {
-            const direction = this.wheelAccumulator > 0 ? -1 : 1;
-            const velocity = Math.min(accumulatedMovement / 100, 8) * direction;
-            
-            this.startMomentum(velocity);
-        } else {
-            this.snapToPosition();
-        }
-        
         this.wheelAccumulator = 0;
         
-        setTimeout(() => {
-            this.resumeAutoAnimation();
-            this.resumeSlideshow();
-        }, 100);
+        // Snap do najbliższego elementu
+        const nearestElement = this.getNearestElement(this.currentPosition);
+        this.snapToElement(nearestElement);
     }
 
+    // NAVIGATION LISTENERS
     setupNavigationListeners() {
         const navElements = document.querySelectorAll(`[for-slider="${this.sliderId}"]`);
         
@@ -269,9 +454,9 @@ class InfiniteSlider {
                 e.preventDefault();
                 
                 if (navElement.classList.contains('arcanov-slider__navigation--next')) {
-                    this.moveRightSmooth();
+                    this.nextSlide();
                 } else if (navElement.classList.contains('arcanov-slider__navigation--prev')) {
-                    this.moveLeftSmooth();
+                    this.prevSlide();
                 }
             });
             
@@ -279,14 +464,10 @@ class InfiniteSlider {
         });
     }
 
+    // KEYBOARD LISTENERS
     setupKeyboardListeners() {
-        this.container.addEventListener('mouseenter', () => {
-            this.setHovered(true);
-        });
-        
-        this.container.addEventListener('mouseleave', () => {
-            this.setHovered(false);
-        });
+        this.container.addEventListener('mouseenter', () => this.setHovered(true));
+        this.container.addEventListener('mouseleave', () => this.setHovered(false));
         
         if (!window.arcanovKeyboardListenerAdded) {
             window.arcanovKeyboardListenerAdded = true;
@@ -308,18 +489,6 @@ class InfiniteSlider {
                         e.preventDefault();
                         hoveredSlider.nextSlide();
                         break;
-                    case 'ArrowUp':
-                        if (hoveredSlider.options.direction === 'vertical') {
-                            e.preventDefault();
-                            hoveredSlider.prevSlide();
-                        }
-                        break;
-                    case 'ArrowDown':
-                        if (hoveredSlider.options.direction === 'vertical') {
-                            e.preventDefault();
-                            hoveredSlider.nextSlide();
-                        }
-                        break;
                 }
             });
         }
@@ -327,7 +496,6 @@ class InfiniteSlider {
 
     setHovered(isHovered) {
         this.isHovered = isHovered;
-        this.lastHoverTime = Date.now();
         
         if (isHovered) {
             if (window.arcanovSliders) {
@@ -338,7 +506,6 @@ class InfiniteSlider {
                     }
                 });
             }
-            
             this.container.classList.add('arcanov-slider--hovered');
         } else {
             this.container.classList.remove('arcanov-slider--hovered');
@@ -350,113 +517,85 @@ class InfiniteSlider {
         return Object.values(window.arcanovSliders).find(slider => slider.isHovered) || null;
     }
 
-    determineDragDirection(deltaX, deltaY) {
-        const absX = Math.abs(deltaX);
-        const absY = Math.abs(deltaY);
+    // RESIZE
+    handleResizeDebounced() {
+        if (this.resizeTimeout) clearTimeout(this.resizeTimeout);
         
-        if (absX < this.dragDirectionThreshold && absY < this.dragDirectionThreshold) {
-            return null;
-        }
-        
-        if (absX > absY) {
-            return 'horizontal';
-        } else {
-            return 'vertical';
-        }
+        this.resizeTimeout = setTimeout(() => {
+            this.handleResize();
+        }, this.resizeDebounceTime);
     }
 
-    isValidDragDirection(dragDirection) {
-        if (!dragDirection) return false;
+    handleResize() {
+        const newWidth = this.container.offsetWidth;
         
-        if (this.options.direction === 'horizontal') {
-            return dragDirection === 'horizontal';
+        if (newWidth === this.containerWidth || newWidth <= 0) return;
+        
+        console.log(`🔄 Resize: ${this.containerWidth}px → ${newWidth}px`);
+        
+        // Zapamiętaj aktualny element
+        const currentElement = this.getElementAtPosition(this.currentPosition);
+        
+        this.containerWidth = newWidth;
+        
+        // Przelicz wymiary jeśli nie ma zdefiniowanej szerokości
+        if (!this.styleConfig.width) {
+            this.calculateDimensions();
         }
         
-        if (this.options.direction === 'vertical') {
-            return dragDirection === 'vertical';
+        // Zaktualizuj boundaries dla non-infinite
+        if (!this.options.infinite) {
+            this.maxPosition = Math.max(0, this.totalContentWidth - this.containerWidth);
         }
         
-        return true;
+        // Przywróć pozycję tego samego elementu
+        this.snapToElement(currentElement, false);
     }
 
-    moveLeftSmooth(fromSlideshow = false) {
-        if (this.isSlideshow && !fromSlideshow) {
-            this.pauseSlideshow();
+    // UTILITY
+    stopAllAnimations() {
+        this.isMomentumAnimating = false;
+        this.velocity = 0;
+        
+        this.isAutoAnimating = false;
+        
+        if (this.wheelTimeout) {
+            clearTimeout(this.wheelTimeout);
+            this.wheelTimeout = null;
         }
-        
-        this.stopAutoAnimation();
-        this.stopMomentum();
-        
-        const requiredVelocity = 0.8;
-        this.startMomentumFromButton(requiredVelocity);
+        this.isWheelScrolling = false;
+        this.wheelAccumulator = 0;
     }
 
-    moveRightSmooth(fromSlideshow = false) {
-        if (this.isSlideshow && !fromSlideshow) {
-            this.pauseSlideshow();
-        }
-        
-        this.stopAutoAnimation();
-        this.stopMomentum();
-        
-        const requiredVelocity = -0.8;
-        this.startMomentumFromButton(requiredVelocity);
-    }
-
-    startMomentumFromButton(velocity) {
-        this.startMomentum(velocity);
-    }
-
+    // SLIDESHOW - podstawowe funkcje (można rozszerzyć później)
     startSlideshow(direction = 1, interval = 3000) {
         this.stopAllAnimations();
-        
         this.isSlideshow = true;
         this.slideshowDirection = direction;
         this.slideshowInterval = interval;
         this.shouldResumeSlideshow = true;
-        
         this.startSlideshowCycle();
     }
 
     stopSlideshow() {
         this.isSlideshow = false;
         this.shouldResumeSlideshow = false;
-        
         if (this.slideshowTimer) {
             clearTimeout(this.slideshowTimer);
             this.slideshowTimer = null;
-        }
-    }
-
-    pauseSlideshow() {
-        this.isSlideshow = false;
-        this.shouldResumeSlideshow = true;
-        
-        if (this.slideshowTimer) {
-            clearTimeout(this.slideshowTimer);
-            this.slideshowTimer = null;
-        }
-    }
-
-    resumeSlideshow() {
-        if (this.shouldResumeSlideshow && !this.isSlideshow) {
-            this.isSlideshow = true;
-            this.startSlideshowCycle();
         }
     }
 
     startSlideshowCycle() {
         if (!this.isSlideshow) return;
         
-        this.slideshowProgressStart = Date.now();
-        
         this.slideshowTimer = setTimeout(() => {
             if (!this.isSlideshow) return;
             
             if (this.slideshowDirection > 0) {
-                this.moveRightSmooth(true);
+                this.nextSlide();
             } else {
-                this.moveLeftSmooth(true);
+                this.prevSlide();
             }
             
             setTimeout(() => {
@@ -468,496 +607,13 @@ class InfiniteSlider {
         }, this.slideshowInterval);
     }
 
-    setSlideshowInterval(interval) {
-        this.slideshowInterval = interval;
-        
-        if (this.isSlideshow) {
-            if (this.slideshowTimer) {
-                clearTimeout(this.slideshowTimer);
-            }
-            this.startSlideshowCycle();
-        }
-    }
-
-    startAutoAnimation(direction = 1, speed = 50) {
-        this.stopAllAnimations();
-        
-        this.autoDirection = direction;
-        this.autoSpeed = speed;
-        this.autoVelocity = (speed / 60) * direction;
-        this.isAutoAnimating = true;
-        this.shouldResumeAuto = true;
-        
-        this.track.style.transition = 'none';
-        this.animateAuto();
-    }
-
-    stopAutoAnimation() {
-        this.isAutoAnimating = false;
-        this.shouldResumeAuto = false;
-    }
-
-    pauseAutoAnimation() {
-        this.isAutoAnimating = false;
-    }
-
-    resumeAutoAnimation() {
-        if (this.shouldResumeAuto && !this.isAutoAnimating) {
-            this.isAutoAnimating = true;
-            this.track.style.transition = 'none';
-            this.animateAuto();
-        }
-    }
-
-    setAutoSpeed(speed) {
-        this.autoSpeed = speed;
-        this.autoVelocity = (speed / 60) * this.autoDirection;
-    }
-
-    animateAuto() {
-        if (!this.isAutoAnimating) return;
-        
-        const newOffset = this.currentOffset + this.autoVelocity;
-        this.currentOffset = this.clampOffset(newOffset); // Apply boundaries
-        
-        this.checkAndAddElements();
-        this.updateTransform();
-        
-        requestAnimationFrame(() => this.animateAuto());
-    }
-
-    stopAllAnimations() {
-        this.stopMomentum();
-        this.stopAutoAnimation();
-        
-        if (this.wheelTimeout) {
-            clearTimeout(this.wheelTimeout);
-            this.wheelTimeout = null;
-        }
-        this.isWheelScrolling = false;
-        this.wheelAccumulator = 0;
-    }
-
-    updateTransform() {
-        this.track.style.transform = `translateX(${this.currentOffset}px)`;
-    }
-
-    handleResizeDebounced() {
-        this.isResizing = true;
-        
-        // clear previous timeout if it exists
-        if (this.resizeTimeout) {
-            clearTimeout(this.resizeTimeout);
-        }
-        
-        // set a new timeout
-        this.resizeTimeout = setTimeout(() => {
-            this.handleResize();
-            this.isResizing = false;
-        }, this.resizeDebounceTime);
-    }
-
-    handleResize() {
-        const newWidth = this.container.offsetWidth;
-        const previousWidth = this.containerWidth;
-        
-        if (newWidth !== previousWidth && newWidth > 0) {
-            // Stop any ongoing animations during resize
-            const wasAnimating = this.isAutoAnimating;
-            const wasSlideshow = this.isSlideshow;
-            this.stopAllAnimations();
-            this.stopSlideshow();
-            
-            // Update container width
-            this.containerWidth = newWidth;
-            
-            // Recalculate item width based on new container size
-            const previousItemWidth = this.itemWidth;
-            this.itemWidth = this.calculateItemWidth();
-            
-            if (this.options.infinite) {
-                // Calculate the proportional position before resize
-                const relativePosition = (this.currentOffset - this.baseOffset) / previousItemWidth;
-                
-                // Update visible items count for new container width
-                const newVisibleItems = Math.ceil(this.containerWidth / this.itemWidth) + this.visibleItemsOffset;
-                
-                // Only repopulate if the number of visible items changed significantly
-                const itemCountDifference = Math.abs(newVisibleItems - this.visibleItems);
-                if (itemCountDifference > 2) {
-                    this.visibleItems = newVisibleItems;
-                    this.populateTrack();
-                    // console.log(`🔄 Repopulated track: ${this.visibleItems} items`);
-                } else {
-                    this.visibleItems = newVisibleItems;
-                }
-                
-                // Recalculate base offset for new item width
-                this.baseOffset = -this.itemWidth * 4;
-                
-                // Apply the same relative position with new item width
-                this.currentOffset = this.baseOffset + (relativePosition * this.itemWidth);
-                
-            } else {
-                // For non-infinite sliders, update boundaries
-                const totalWidth = this.originalItems.length * this.itemWidth;
-                this.maxOffset = 0; // START position
-                this.minOffset = this.containerWidth - totalWidth; // END position
-                
-                // Calculate relative position and apply it with new dimensions
-                const relativePosition = this.currentOffset / previousItemWidth;
-                this.currentOffset = relativePosition * this.itemWidth;
-                
-                // Clamp to new boundaries
-                this.currentOffset = this.clampOffset(this.currentOffset);
-                this.baseOffset = this.currentOffset;
-            }
-            
-            // Update transform to reflect new position
-            this.updateTransform();
-            
-            // Resume animations after a short delay to allow layout to settle
-            setTimeout(() => {
-                if (wasSlideshow && this.shouldResumeSlideshow) {
-                    this.resumeSlideshow();
-                }
-                if (wasAnimating && this.shouldResumeAuto) {
-                    this.resumeAutoAnimation();
-                }
-            }, 100);
-            
-            // console.log(`📏 Resize completed: ${previousWidth}px → ${newWidth}px`);
-        }
-    }
-
-    addPositionToHistory(x, timestamp) {
-        this.lastPositions.push({ x, timestamp });
-        
-        const cutoff = timestamp - 100;
-        this.lastPositions = this.lastPositions.filter(pos => pos.timestamp > cutoff);
-        
-        if (this.lastPositions.length > this.maxHistoryLength) {
-            this.lastPositions = this.lastPositions.slice(-this.maxHistoryLength);
-        }
-    }
-
-    calculateVelocity() {
-        if (this.lastPositions.length < 2) return 0;
-        
-        const oldest = this.lastPositions[0];
-        const newest = this.lastPositions[this.lastPositions.length - 1];
-        
-        const deltaX = newest.x - oldest.x;
-        const deltaTime = newest.timestamp - oldest.timestamp;
-        
-        if (deltaTime === 0) return 0;
-        return deltaX / deltaTime;
-    }
-
-    setupEventListeners() {
-        this.track.addEventListener('mousedown', (e) => {
-            if (this.isSlideshow) {
-                this.pauseSlideshow();
-            }
-            this.startDrag(e);
-        });
-        
-        document.addEventListener('mousemove', (e) => this.drag(e));
-        document.addEventListener('mouseup', () => {
-            this.endDrag();
-            setTimeout(() => this.resumeSlideshow(), 100);
-        });
-        
-        this.track.addEventListener('dragstart', (e) => e.preventDefault());
-
-        this.track.addEventListener('touchstart', (e) => {
-            if (this.isMomentumAnimating || this.isAutoAnimating) {
-                if (this.isAutoAnimating) {
-                    this.pauseAutoAnimation();
-                }
-                this.stopMomentum();
-            }
-            
-            if (this.isSlideshow) {
-                this.pauseSlideshow();
-            }
-            
-            this.startDrag(e.touches[0]);
-        }, { passive: false });
-
-        this.track.addEventListener('touchmove', (e) => {
-            if (this.isDragging) {
-                const shouldHandleDrag = this.drag(e.touches[0]);
-                
-                if (shouldHandleDrag) {
-                    e.preventDefault();
-                }
-            }
-        }, { passive: false });
-
-        this.track.addEventListener('touchend', (e) => {
-            this.endDrag();
-            setTimeout(() => this.resumeSlideshow(), 100);
-        }, { passive: false });
-    }
-
-    startDrag(e) {
-        if (this.isAutoAnimating) {
-            this.pauseAutoAnimation();
-        }
-        this.stopMomentum();
-        
-        this.isDragging = true;
-        this.startX = e.clientX;
-        this.startY = e.clientY;
-        this.startOffset = this.currentOffset;
-        this.track.style.cursor = 'grabbing';
-        
-        this.dragDirection = null;
-        this.isDirectionSet = false;
-        
-        this.lastPositions = [];
-        const now = Date.now();
-        this.addPositionToHistory(e.clientX, now);
-    }
-
-    drag(e) {
-        if (!this.isDragging) return false;
-        
-        const deltaX = e.clientX - this.startX;
-        const deltaY = e.clientY - this.startY;
-        
-        if (!this.isDirectionSet) {
-            const detectedDirection = this.determineDragDirection(deltaX, deltaY);
-            
-            if (detectedDirection) {
-                this.dragDirection = detectedDirection;
-                this.isDirectionSet = true;
-                
-                if (!this.isValidDragDirection(this.dragDirection)) {
-                    return false;
-                }
-            } else {
-                return false;
-            }
-        }
-        
-        if (!this.isValidDragDirection(this.dragDirection)) {
-            return false;
-        }
-        
-        const delta = this.options.direction === 'horizontal' ? deltaX : deltaY;
-        const newOffset = this.startOffset + delta;
-        this.currentOffset = this.clampOffset(newOffset);
-        
-        const now = Date.now();
-        this.addPositionToHistory(e.clientX, now);
-        
-        this.checkAndAddElements();
-        this.updateTransform();
-        
-        return true;
-    }
-
-    checkAndAddElements() {
-        if (!this.options.infinite) return; // Don't add/remove elements in non-infinite mode
-        
-        if (this.currentOffset > -this.itemWidth * 2) {
-            const firstItemIndex = parseInt(this.track.firstElementChild.getAttribute('data-sequence'));
-            const prevItemIndex = (firstItemIndex - 1 + this.originalItems.length) % this.originalItems.length;
-            this.addItemAtPosition(prevItemIndex, 'left');
-            
-            this.currentOffset -= this.itemWidth;
-            this.startOffset -= this.itemWidth;
-            this.baseOffset -= this.itemWidth;
-            
-            if (this.track.children.length > this.visibleItems) {
-                this.removeItem('right');
-            }
-        }
-        
-        const rightThreshold = -this.itemWidth * (this.visibleItems - this.visibleItemsOffsetRight);
-        if (this.currentOffset < rightThreshold) {
-            const lastItemIndex = parseInt(this.track.lastElementChild.getAttribute('data-sequence'));
-            const nextItemIndex = (lastItemIndex + 1) % this.originalItems.length;
-            this.addItemAtPosition(nextItemIndex, 'right');
-            
-            if (this.track.children.length > this.visibleItems) {
-                this.removeItem('left');
-                this.currentOffset += this.itemWidth;
-                this.startOffset += this.itemWidth;
-                this.baseOffset += this.itemWidth;
-            }
-        }
-    }
-
-    endDrag() {
-        if (!this.isDragging) return;
-        this.isDragging = false;
-        this.track.style.cursor = 'grab';
-        
-        this.dragDirection = null;
-        this.isDirectionSet = false;
-        
-        const velocity = this.calculateVelocity();
-        this.startMomentum(velocity);
-    }
-
-    startMomentum(initialVelocity) {
-        if (isNaN(initialVelocity) || !isFinite(initialVelocity)) {
-            this.snapToPosition();
-            return;
-        }
-        
-        const velocityStrength = Math.abs(initialVelocity);
-        const direction = initialVelocity > 0 ? 1 : -1;
-
-        let elementsToMove = 0;
-        if (velocityStrength > 14) {
-            elementsToMove = 4;
-        } else if (velocityStrength > 10) {
-            elementsToMove = 3;
-        } else if (velocityStrength > 6) {
-            elementsToMove = 2;
-        } else if (velocityStrength > 0.2) {
-            elementsToMove = 1;
-        }
-        
-        // Calculate targetOffset same as for infinite mode
-        const currentElementOffset = this.currentOffset - this.baseOffset;
-        const currentElementsMoved = Math.round(currentElementOffset / this.itemWidth);
-        
-        let targetElementsMoved;
-        if (elementsToMove === 0) {
-            targetElementsMoved = currentElementsMoved;
-        } else {
-            targetElementsMoved = currentElementsMoved + (elementsToMove * direction);
-        }
-        
-        let targetOffset = this.baseOffset + (targetElementsMoved * this.itemWidth);
-        if (!this.options.infinite) targetOffset = this.clampOffset(targetOffset);
-        
-        const distanceToTarget = targetOffset - this.currentOffset;
-        
-        if (Math.abs(distanceToTarget) < 5) {
-            this.snapToPosition();
-            return;
-        }
-        
-        this.velocity = distanceToTarget * (1 - this.friction);
-        this.isMomentumAnimating = true;
-        this.track.style.transition = 'none';
-        
-        this.animateMomentum();
-    }
-
-    animateMomentum() {
-        if (!this.isMomentumAnimating) return;
-        
-        const newOffset = this.currentOffset + this.velocity;
-        this.currentOffset = this.clampOffset(newOffset); // Apply boundaries
-        
-        this.checkAndAddElements();
-        this.updateTransform();
-        
-        this.velocity *= this.friction;
-        
-        if (Math.abs(this.velocity) < this.minVelocity) {
-            this.stopMomentum();
-            this.finalizePosition();
-            return;
-        }
-        
-        requestAnimationFrame(() => this.animateMomentum());
-    }
-
-    finalizePosition() {
-        const totalMove = this.currentOffset - this.baseOffset;
-        const elementsMoved = Math.round(totalMove / this.itemWidth);
-        this.baseOffset += elementsMoved * this.itemWidth;
-        this.currentOffset = this.clampOffset(this.baseOffset);
-        
-        this.updateTransform();
-        
-        setTimeout(() => {
-            this.resumeAutoAnimation();
-            this.resumeSlideshow();
-        }, 100);
-    }
-
-    snapToPosition() {
-        const totalMove = this.currentOffset - this.baseOffset;
-        const elementsMoved = Math.round(totalMove / this.itemWidth);
-        
-        this.baseOffset += elementsMoved * this.itemWidth;
-        this.currentOffset = this.clampOffset(this.baseOffset);
-        
-        this.track.style.transition = 'transform 0.3s ease-out';
-        this.updateTransform();
-        
-        setTimeout(() => {
-            this.track.style.transition = 'none';
-            this.resumeAutoAnimation();
-            this.resumeSlideshow();
-        }, 300);
-    }
-
-    stopMomentum() {
-        this.isMomentumAnimating = false;
-        this.velocity = 0;
-    }
-
     // PUBLIC API METHODS
-    nextSlide() {
-        this.moveRightSmooth();
-    }
-
-    prevSlide() {
-        this.moveLeftSmooth();
-    }
-
     startAutoSlideshow(direction = 1, interval = 3000) {
         this.startSlideshow(direction, interval);
     }
 
     stopAutoSlideshow() {
         this.stopSlideshow();
-    }
-
-    startContinuousAnimation(direction = 1, speed = 50) {
-        this.startAutoAnimation(direction, speed);
-    }
-
-    stopContinuousAnimation() {
-        this.stopAutoAnimation();
-    }
-
-    setDirection(direction) {
-        this.options.direction = direction;
-    }
-
-    setDirectionThreshold(threshold) {
-        this.dragDirectionThreshold = threshold;
-    }
-
-    enableWheelScroll() {
-        this.options.enableWheelScroll = true;
-    }
-
-    disableWheelScroll() {
-        this.options.enableWheelScroll = false;
-    }
-
-    setWheelSensitivity(sensitivity) {
-        this.wheelSensitivity = Math.max(0.1, Math.min(5.0, sensitivity));
-    }
-
-    setWheelThreshold(threshold) {
-        this.wheelThreshold = Math.max(10, threshold);
-    }
-
-    setResizeDebounceTime(time) {
-        this.resizeDebounceTime = Math.max(100, time); // minimum 100ms
     }
 }
 
@@ -970,19 +626,6 @@ sliders.forEach((slider, i) => {
 
     let options = {};
     
-    if (slider.classList.contains('arcanov-slider--infinite-loop')) {
-        options.infinite = true;
-    }
-    
-    if (slider.classList.contains('arcanov-slider--moving-by-steps')) {
-        options.steps = true;
-    }
-    
-    if (slider.classList.contains('arcanov-slider--animating')) {
-        options.animating = { x: i % 2 == 0 ? 0.5 : -0.5 };
-        options.startPosition = i % 2 == 0 ? { x: -400 } : undefined;
-    }
-
     const configData = slider.getAttribute('data-config');
     let config = {};
     if (configData) {
@@ -1009,11 +652,6 @@ sliders.forEach((slider, i) => {
                 config.autoSlideshow.direction, 
                 config.autoSlideshow.interval
             );
-        } else if (config.autoAnimation && config.autoAnimation.enabled) {
-            sliderInstance.startAutoAnimation(
-                config.autoAnimation.direction, 
-                config.autoAnimation.speed
-            );
         }
     }, 500);
 });
@@ -1030,7 +668,6 @@ window.arcanovSliderAPI = {
     
     getHoveredSlider: () => {
         if (!window.arcanovSliders) return null;
-        
         return Object.values(window.arcanovSliders).find(slider => slider.isHovered) || null;
     }
 };
