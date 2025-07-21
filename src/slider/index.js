@@ -83,7 +83,11 @@ registerBlockType( name, {
             default: {
                 enabled: false,
                 direction: 1, // 1 = right, -1 = left
-                interval: 3000 // ms
+                interval: 3000, // ms
+                progressBar: {
+                    enabled: false,
+                    type: 'linear' // 'linear' or 'circular'
+                }
             }
         },
         // Auto-Animacji atrybuty
@@ -276,6 +280,45 @@ registerBlockType( name, {
                                 <div style={{ marginTop: '10px', fontSize: '12px', color: '#666' }}>
                                     { __( 'Current interval:' ) } { (autoSlideshow.interval / 1000).toFixed(1) }s
                                 </div>
+
+                                <CheckboxControl
+                                    label={ __( 'Show Progress Bar' ) }
+                                    checked={ autoSlideshow.progressBar?.enabled || false }
+                                    onChange={ enabled => {
+                                        setAttributes({ 
+                                            autoSlideshow: { 
+                                                ...autoSlideshow, 
+                                                progressBar: { 
+                                                    ...autoSlideshow.progressBar, 
+                                                    enabled 
+                                                }
+                                            }
+                                        })
+                                    }}
+                                    help={ __( 'Display progress indicator for slideshow timing' ) }
+                                />
+
+                                { autoSlideshow.progressBar?.enabled && (
+                                    <SelectControl
+                                        label={ __( 'Progress Bar Type' ) }
+                                        value={ autoSlideshow.progressBar?.type || 'linear' }
+                                        options={ [
+                                            { label: __( 'Linear' ), value: 'linear' },
+                                            { label: __( 'Circular' ), value: 'circular' }
+                                        ] }
+                                        onChange={ type => {
+                                            setAttributes({ 
+                                                autoSlideshow: { 
+                                                    ...autoSlideshow, 
+                                                    progressBar: { 
+                                                        ...autoSlideshow.progressBar, 
+                                                        type 
+                                                    }
+                                                }
+                                            })
+                                        }}
+                                    />
+                                )}
                             </>
                         )}
                     </PanelBody>
@@ -506,6 +549,30 @@ registerBlockType( name, {
         };
 
         const innerBlocksProps = useInnerBlocksProps.save({});
+        
+        // Render progress bar if enabled
+        const renderProgressBar = () => {
+            if (!autoSlideshow.enabled || !autoSlideshow.progressBar?.enabled) {
+                return null;
+            }
+            
+            if (autoSlideshow.progressBar.type === 'circular') {
+                return (
+                    <div className="arcanov-slider__progress arcanov-slider__progress--circular">
+                        <svg viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="10" className="arcanov-slider__progress-bg" />
+                            <circle cx="12" cy="12" r="10" className="arcanov-slider__progress-fill" />
+                        </svg>
+                    </div>
+                );
+            }
+            
+            return (
+                <div className="arcanov-slider__progress arcanov-slider__progress--linear">
+                    <div className="arcanov-slider__progress-fill"></div>
+                </div>
+            );
+        };
             
         return (
             <>
@@ -516,6 +583,7 @@ registerBlockType( name, {
                     data-config={ JSON.stringify(sliderConfig) }
                 >
                     <div className="arcanov-slider__row" { ...innerBlocksProps }></div>
+                    { renderProgressBar() }
                 </div>
             </>
         )
