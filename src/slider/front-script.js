@@ -90,9 +90,7 @@ class InfiniteSlider {
         // Resize debouncing properties
         this.resizeTimeout = null;
         this.resizeDebounceTime = 500;
-        this.resizeImmediateTimeout = null;
         this.isResizing = false;
-        this.lastResizeTime = 0;
         
         // Wrap around animation properties
         this.wrapAroundDuration = 500; // Duration for wrap around animation
@@ -803,94 +801,191 @@ class InfiniteSlider {
     }
 
     handleResizeDebounced() {
+        // IMMEDIATE corrections (throttled)
+        this.handleResizeImmediate();
+        
+        // HEAVY operations (debounced)
         this.isResizing = true;
         
-        // clear previous timeout if it exists
         if (this.resizeTimeout) {
             clearTimeout(this.resizeTimeout);
         }
         
-        // set a new timeout
         this.resizeTimeout = setTimeout(() => {
-            this.handleResize();
+            this.handleResizeHeavy();
             this.isResizing = false;
         }, this.resizeDebounceTime);
     }
 
-    handleResize() {
+    handleResizeImmediate() {
         const newWidth = this.container.offsetWidth;
         const previousWidth = this.containerWidth;
         
-        if (newWidth !== previousWidth && newWidth > 0) {
-            // Save slideshow state BEFORE stopping it
-            const wasSlideshow = this.isSlideshow;
-            const slideshowDirection = this.slideshowDirection;
-            const slideshowInterval = this.slideshowInterval;
-            
-            // Stop any ongoing animations during resize
-            const wasAnimating = this.isAutoAnimating;
-            this.stopAllAnimations();
-            this.stopSlideshow(); // Stop slideshow on resize
-            
-            // Update container width
-            this.containerWidth = newWidth;
-            
-            // Recalculate item width based on new container size
-            const previousItemWidth = this.itemWidth;
-            this.itemWidth = this.calculateItemWidth();
-            
-            if (this.options.infinite) {
-                // Calculate the proportional position before resize
-                const relativePosition = (this.currentOffset - this.baseOffset) / previousItemWidth;
-                
-                // Update visible items count for new container width
-                const newVisibleItems = Math.ceil(this.containerWidth / this.itemWidth) + this.visibleItemsOffset;
-                
-                // Only repopulate if the number of visible items changed significantly
-                const itemCountDifference = Math.abs(newVisibleItems - this.visibleItems);
-                if (itemCountDifference > 2) {
-                    this.visibleItems = newVisibleItems;
-                    this.populateTrack();
-                } else {
-                    this.visibleItems = newVisibleItems;
-                }
-                
-                // Recalculate base offset for new item width
-                this.baseOffset = -this.itemWidth * 4;
-                
-                // Apply the same relative position with new item width
-                this.currentOffset = this.baseOffset + (relativePosition * this.itemWidth);
-                
+        // Skip if size didn't change or invalid
+        if (newWidth === previousWidth || newWidth <= 0) {
+            return;
+        }
+        
+        // === TYLKO SZYBKIE KOREKTY POZYCJI ===
+        // Zapisz pozycję kotwicy PRZED zmianą
+        let absolutePositionFromStart = 0;
+        let anchorSequence = 0;
+        
+        if (this.options.infinite && this.track.children.length > 0) {
+            const anchorInfo = this.findBestAnchorElement();
+            if (anchorInfo) {
+                anchorSequence = anchorInfo.sequence;
+                const anchorPositionInTrack = anchorInfo.index * this.itemWidth;
+                const anchorPositionInContainer = this.currentOffset + anchorPositionInTrack;
+                absolutePositionFromStart = -anchorPositionInContainer;
             } else {
-                // For non-infinite sliders, update boundaries
-                const totalWidth = this.originalItems.length * this.itemWidth;
-                this.maxOffset = 0; // START position
-                this.minOffset = this.containerWidth - totalWidth; // END position
-                
-                // Calculate relative position and apply it with new dimensions
-                const relativePosition = this.currentOffset / previousItemWidth;
-                this.currentOffset = relativePosition * this.itemWidth;
-                
-                // Clamp to new boundaries
-                this.currentOffset = this.clampOffset(this.currentOffset);
-                this.baseOffset = this.currentOffset;
+                absolutePositionFromStart = -this.currentOffset;
+            }
+        } else {
+            absolutePositionFromStart = -this.currentOffset;
+        }
+        
+        // Update wymiary
+        this.containerWidth = newWidth;
+        const oldItemWidth = this.itemWidth;
+        this.itemWidth = this.calculateItemWidth();
+        
+        // Przeskaluj pozycję
+        const scaledAbsolutePosition = (absolutePositionFromStart / oldItemWidth) * this.itemWidth;
+        
+        if (this.options.infinite) {
+            // Znajdź kotwicę po resize i przywróć pozycję
+            let anchorIndex = -1;
+            for (let i = 0; i < this.track.children.length; i++) {
+                const sequence = parseInt(this.track.children[i].getAttribute('data-sequence') || -1);
+                if (sequence === anchorSequence) {
+                    anchorIndex = i;
+                    break;
+                }
             }
             
-            // Update transform to reflect new position
-            this.updateTransform();
-            
-            // Resume animations after a short delay to allow layout to settle
-            setTimeout(() => {
-                if (wasSlideshow) {
-                    // Restart slideshow from fresh cycle after resize
-                    this.startSlideshow(slideshowDirection, slideshowInterval);
-                }
-                if (wasAnimating && this.shouldResumeAuto) {
-                    this.resumeAutoAnimation();
-                }
-            }, 100);
+            if (anchorIndex >= 0) {
+                const anchorPositionInTrack = anchorIndex * this.itemWidth;
+                const desiredAnchorPositionInContainer = -scaledAbsolutePosition;
+                this.currentOffset = desiredAnchorPositionInContainer - anchorPositionInTrack;
+            } else {
+                this.currentOffset = scaledAbsolutePosition;
+            }
+        } else {
+            // Non-infinite
+            const totalWidth = this.originalItems.length * this.itemWidth;
+            this.maxOffset = 0;
+            this.minOffset = this.containerWidth - totalWidth;
+            this.currentOffset = this.clampOffset(scaledAbsolutePosition);
+            this.baseOffset = this.currentOffset;
         }
+        
+        // Tylko update transform - BEZ populateTrack()!
+        this.updateTransform();
     }
+
+    handleResizeHeavy() {
+        // === CIĘŻKIE OPERACJE - KLONOWANIE ===
+        const wasSlideshow = this.isSlideshow;
+        const slideshowDirection = this.slideshowDirection;
+        const slideshowInterval = this.slideshowInterval;
+        const wasAnimating = this.isAutoAnimating;
+        
+        this.stopAllAnimations();
+        this.stopSlideshow();
+        
+        if (this.options.infinite) {
+            // Update visible items count
+            const newVisibleItems = Math.ceil(this.containerWidth / this.itemWidth) + this.visibleItemsOffset;
+            
+            // KLONOWANIE tylko gdy rzeczywiście trzeba
+            const itemCountDifference = Math.abs(newVisibleItems - this.visibleItems);
+            if (itemCountDifference > 2) {
+                console.log(`🔄 Heavy resize: repopulating track (${this.visibleItems} → ${newVisibleItems})`);
+                
+                // Zapisz pozycję przed populateTrack
+                const anchorInfo = this.findBestAnchorElement();
+                
+                this.visibleItems = newVisibleItems;
+                this.populateTrack(); // ← KLONOWANIE tutaj
+                
+                // Przywróć pozycję po populateTrack
+                if (anchorInfo) {
+                    let anchorIndex = -1;
+                    for (let i = 0; i < this.track.children.length; i++) {
+                        const sequence = parseInt(this.track.children[i].getAttribute('data-sequence') || -1);
+                        if (sequence === anchorInfo.sequence) {
+                            anchorIndex = i;
+                            break;
+                        }
+                    }
+                    
+                    if (anchorIndex >= 0) {
+                        // Zachowaj pozycję kotwicy ustawioną w immediate
+                        // (immediate już zaktualizował currentOffset)
+                    }
+                }
+                
+                this.updateTransform();
+            } else {
+                this.visibleItems = newVisibleItems;
+            }
+            
+            // Update baseOffset
+            this.baseOffset = -this.itemWidth * Math.floor(this.visibleItemsOffset / 2);
+        }
+        
+        // Resume animations
+        setTimeout(() => {
+            if (wasSlideshow) {
+                this.startSlideshow(slideshowDirection, slideshowInterval);
+            }
+            if (wasAnimating && this.shouldResumeAuto) {
+                this.resumeAutoAnimation();
+            }
+        }, 100);
+    }
+
+    // Helper function to find the best anchor element (most visible slide)
+    findBestAnchorElement() {
+        if (!this.track.children.length) return null;
+        
+        // For infinite mode, try to find sequence="0" first as a stable reference
+        if (this.options.infinite) {
+            for (let i = 0; i < this.track.children.length; i++) {
+                const sequence = parseInt(this.track.children[i].getAttribute('data-sequence') || -1);
+                if (sequence === 0) {
+                    return { element: this.track.children[i], sequence: 0, index: i };
+                }
+            }
+        }
+        
+        // If sequence="0" not found, find the element closest to the left edge (most visible)
+        let bestElement = null;
+        let bestDistance = Infinity;
+        let bestIndex = 0;
+        let bestSequence = 0;
+        
+        for (let i = 0; i < this.track.children.length; i++) {
+            const element = this.track.children[i];
+            const elementPositionInTrack = i * this.itemWidth;
+            const elementPositionInContainer = this.currentOffset + elementPositionInTrack;
+            
+            // Distance from left edge of container
+            const distanceFromLeft = Math.abs(elementPositionInContainer);
+            
+            if (distanceFromLeft < bestDistance) {
+                bestDistance = distanceFromLeft;
+                bestElement = element;
+                bestIndex = i;
+                bestSequence = parseInt(element.getAttribute('data-sequence') || 0);
+            }
+        }
+        
+        return bestElement ? { element: bestElement, sequence: bestSequence, index: bestIndex } : null;
+    }
+
+
 
     addPositionToHistory(x, timestamp) {
         this.lastPositions.push({ x, timestamp });
