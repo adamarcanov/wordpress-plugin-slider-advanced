@@ -272,7 +272,7 @@ class InfiniteSlider {
         const movement = deltaX * sensitivity;
         
         const newOffset = this.currentOffset - movement;
-        this.currentOffset = this.clampOffset(newOffset); // Apply boundaries
+        this.currentOffset = this.clampOffset(newOffset);
         
         this.checkAndAddElements();
         this.updateTransform();
@@ -304,9 +304,9 @@ class InfiniteSlider {
         
         this.wheelAccumulator = 0;
         
+        // Don't resume slideshow here - it will be handled by finalizePosition/snapToPosition
         setTimeout(() => {
             this.resumeAutoAnimation();
-            this.resumeSlideshow();
         }, 100);
     }
 
@@ -430,7 +430,9 @@ class InfiniteSlider {
 
     moveLeftSmooth(fromSlideshow = false) {
         if (this.isSlideshow && !fromSlideshow) {
-            this.pauseSlideshow();
+            // Manual slide change - reset slideshow cycle completely
+            this.stopSlideshow();
+            this.shouldResumeSlideshow = true; // Allow it to restart later
         }
         
         this.stopAutoAnimation();
@@ -442,7 +444,9 @@ class InfiniteSlider {
 
     moveRightSmooth(fromSlideshow = false) {
         if (this.isSlideshow && !fromSlideshow) {
-            this.pauseSlideshow();
+            // Manual slide change - reset slideshow cycle completely
+            this.stopSlideshow();
+            this.shouldResumeSlideshow = true; // Allow it to restart later
         }
         
         this.stopAutoAnimation();
@@ -673,11 +677,15 @@ class InfiniteSlider {
         const previousWidth = this.containerWidth;
         
         if (newWidth !== previousWidth && newWidth > 0) {
+            // Save slideshow state BEFORE stopping it
+            const wasSlideshow = this.isSlideshow;
+            const slideshowDirection = this.slideshowDirection;
+            const slideshowInterval = this.slideshowInterval;
+            
             // Stop any ongoing animations during resize
             const wasAnimating = this.isAutoAnimating;
-            const wasSlideshow = this.isSlideshow;
             this.stopAllAnimations();
-            this.stopSlideshow();
+            this.stopSlideshow(); // Stop slideshow on resize
             
             // Update container width
             this.containerWidth = newWidth;
@@ -729,8 +737,9 @@ class InfiniteSlider {
             
             // Resume animations after a short delay to allow layout to settle
             setTimeout(() => {
-                if (wasSlideshow && this.shouldResumeSlideshow) {
-                    this.resumeSlideshow();
+                if (wasSlideshow) {
+                    // Restart slideshow from fresh cycle after resize
+                    this.startSlideshow(slideshowDirection, slideshowInterval);
                 }
                 if (wasAnimating && this.shouldResumeAuto) {
                     this.resumeAutoAnimation();
@@ -776,9 +785,6 @@ class InfiniteSlider {
         document.addEventListener('mousemove', (e) => this.drag(e));
         document.addEventListener('mouseup', () => {
             this.endDrag();
-            setTimeout(() => {
-                this.resumeSlideshow();
-            }, 100);
         });
         
         this.track.addEventListener('dragstart', (e) => e.preventDefault());
@@ -810,9 +816,6 @@ class InfiniteSlider {
 
         this.track.addEventListener('touchend', (e) => {
             this.endDrag();
-            setTimeout(() => {
-                this.resumeSlideshow();
-            }, 100);
         }, { passive: false });
     }
 
@@ -915,6 +918,17 @@ class InfiniteSlider {
         this.isDirectionSet = false;
         
         const velocity = this.calculateVelocity();
+        
+        // If there was significant movement, it will trigger momentum/snap which handles slideshow
+        // If no significant movement, resume slideshow immediately
+        if (Math.abs(velocity) < 0.1) {
+            setTimeout(() => {
+                if (this.shouldResumeSlideshow && !this.isSlideshow) {
+                    this.resumeSlideshow();
+                }
+            }, 100);
+        }
+        
         this.startMomentum(velocity);
     }
 
@@ -996,7 +1010,10 @@ class InfiniteSlider {
         
         setTimeout(() => {
             this.resumeAutoAnimation();
-            this.resumeSlideshow();
+            // If slideshow should resume, start fresh cycle (reset to 0%)
+            if (this.shouldResumeSlideshow && !this.isSlideshow) {
+                this.startSlideshow(this.slideshowDirection, this.slideshowInterval);
+            }
         }, 100);
     }
 
@@ -1013,7 +1030,10 @@ class InfiniteSlider {
         setTimeout(() => {
             this.track.style.transition = 'none';
             this.resumeAutoAnimation();
-            this.resumeSlideshow();
+            // If slideshow should resume, start fresh cycle (reset to 0%)
+            if (this.shouldResumeSlideshow && !this.isSlideshow) {
+                this.startSlideshow(this.slideshowDirection, this.slideshowInterval);
+            }
         }, 300);
     }
 

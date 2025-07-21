@@ -54,53 +54,6 @@ const generateUniqueSliderID = (currentClientId) => {
 registerBlockType( name, {
 	icon: icoSlider,
 
-    attributes: {
-        style: {
-            type: 'string',
-            default: '{}'
-        },
-        spacing: {
-            type: 'string',
-        },
-        sliderId: {
-            type: 'string'
-        },
-        timeStamp: {
-            type: 'number'
-        },
-        // Uproszczone opcje slidera
-        isInfiniteLoop: {
-            type: 'boolean',
-            default: true
-        },
-        enableWheelScroll: {
-            type: 'boolean',
-            default: true
-        },
-        // Auto-Slideshow atrybuty
-        autoSlideshow: {
-            type: 'object',
-            default: {
-                enabled: false,
-                direction: 1, // 1 = right, -1 = left
-                interval: 3000, // ms
-                progressBar: {
-                    enabled: false,
-                    type: 'linear' // 'linear' or 'circular'
-                }
-            }
-        },
-        // Auto-Animacji atrybuty
-        autoAnimation: {
-            type: 'object',
-            default: {
-                enabled: false,
-                direction: 1, // 1 = right, -1 = left
-                speed: 50 // px/s
-            }
-        }
-    },
-
     providesContext: {
         "style": "style"
     },
