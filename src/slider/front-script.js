@@ -19,8 +19,12 @@ class InfiniteSlider {
             }
         }
         
-        // Get all slider elements
         this.originalItems = Array.from(this.track.children);
+        if (this.originalItems.length === 0) {
+            console.error('Slider initialization failed: no slides found');
+            return;
+        }
+        
         this.itemWidth = this.calculateItemWidth();
         
         this.currentOffset = 0;
@@ -29,8 +33,10 @@ class InfiniteSlider {
         this.startX = 0;
         this.startY = 0;
         this.startOffset = 0;
-        this.visibleItemsOffset = 8; // Number of items to show on each side in infinite mode
-        this.visibleItemsOffsetRight = 8; // Number of items to show on the right side in infinite mode
+        
+        // These will be calculated dynamically in init()
+        this.visibleItemsOffset = 0;
+        this.visibleItemsOffsetRight = 0;
 
         // Direction detection properties
         this.dragDirection = null;
@@ -83,8 +89,10 @@ class InfiniteSlider {
 
         // Resize debouncing properties
         this.resizeTimeout = null;
-        this.resizeDebounceTime = 1000; // 1 sekunda
+        this.resizeDebounceTime = 500;
+        this.resizeImmediateTimeout = null;
         this.isResizing = false;
+        this.lastResizeTime = 0;
         
         // Wrap around animation properties
         this.wrapAroundDuration = 500; // Duration for wrap around animation
@@ -111,6 +119,10 @@ class InfiniteSlider {
         window.addEventListener('resize', () => this.handleResizeDebounced());
     }
 
+    trueModulo(value, mod) {
+        return ((value % mod) + mod) % mod;
+    }
+
     calculateItemWidth() {
         if (this.originalItems.length === 0) return 200;
         
@@ -133,15 +145,33 @@ class InfiniteSlider {
         this.containerWidth = this.container.offsetWidth;
         
         if (this.options.infinite) {
-            this.visibleItems = Math.ceil(this.containerWidth / this.itemWidth) + this.visibleItemsOffset;
+            // Calculate visible elements count based on container and item dimensions
+            const visibleElementsCount = Math.ceil(this.containerWidth / this.itemWidth);
+            
+            // Calculate buffer size - should be generous enough to handle smooth scrolling
+            // Use at least double the visible elements, but minimum 4 elements buffer
+            const minBuffer = 4;
+            const calculatedBuffer = Math.max(minBuffer, visibleElementsCount * 2);
+            
+            this.visibleItemsOffset = calculatedBuffer;
+            this.visibleItemsOffsetRight = calculatedBuffer;
+            
+            // Total items to render = visible + buffer
+            this.visibleItems = visibleElementsCount + this.visibleItemsOffset;
+            
+            // Populate track with calculated values
             this.populateTrack();
-            this.baseOffset = -this.itemWidth * 4;
+            
+            // Calculate baseOffset to show first element (index 0) at the start
+            // We need to offset by the left buffer amount
+            const leftBufferElements = Math.floor(this.visibleItemsOffset / 2);
+            this.baseOffset = -this.itemWidth * leftBufferElements;
             this.currentOffset = this.baseOffset;
         } else {
             this.visibleItems = this.originalItems.length;
             const totalWidth = this.originalItems.length * this.itemWidth;
-            this.maxOffset = 0; // START
-            this.minOffset = this.containerWidth - totalWidth; // END
+            this.maxOffset = 0; // START position
+            this.minOffset = this.containerWidth - totalWidth; // END position
             
             this.baseOffset = 0;
             this.currentOffset = 0;
@@ -294,13 +324,15 @@ class InfiniteSlider {
         }
     }
 
-    populateTrack() {
-        const originalElements = Array.from(this.track.children);
+    populateTrack(targetSlideIndex = 0) {
         this.track.innerHTML = '';
         
+        const leftBufferElements = Math.floor(this.visibleItemsOffset / 2);
+        const startIndex = this.trueModulo(targetSlideIndex - leftBufferElements, this.originalItems.length);
+        
         for (let i = 0; i < this.visibleItems; i++) {
-            const originalIndex = i % originalElements.length;
-            const clonedElement = originalElements[originalIndex].cloneNode(true);
+            const originalIndex = this.trueModulo(startIndex + i, this.originalItems.length);
+            const clonedElement = this.originalItems[originalIndex].cloneNode(true);
             clonedElement.setAttribute('data-sequence', originalIndex);
             this.track.appendChild(clonedElement);
         }
@@ -313,10 +345,12 @@ class InfiniteSlider {
 
     addItemAtPosition(itemIndex, direction) {
         if (!this.options.infinite) return;
+
+        const safeItemIndex = this.trueModulo(itemIndex, this.originalItems.length);
         
-        const originalElement = this.originalItems[itemIndex];
+        const originalElement = this.originalItems[safeItemIndex];
         const clonedElement = originalElement.cloneNode(true);
-        clonedElement.setAttribute('data-sequence', itemIndex);
+        clonedElement.setAttribute('data-sequence', safeItemIndex);
 
         if (direction === 'right') {
             this.track.appendChild(clonedElement);
@@ -817,7 +851,6 @@ class InfiniteSlider {
                 if (itemCountDifference > 2) {
                     this.visibleItems = newVisibleItems;
                     this.populateTrack();
-                    // console.log(`🔄 Repopulated track: ${this.visibleItems} items`);
                 } else {
                     this.visibleItems = newVisibleItems;
                 }
@@ -856,8 +889,6 @@ class InfiniteSlider {
                     this.resumeAutoAnimation();
                 }
             }, 100);
-            
-            // console.log(`📏 Resize completed: ${previousWidth}px → ${newWidth}px`);
         }
     }
 
@@ -989,11 +1020,16 @@ class InfiniteSlider {
     }
 
     checkAndAddElements() {
-        if (!this.options.infinite) return; // Don't add/remove elements in non-infinite mode
+        if (!this.options.infinite) return;
         
-        if (this.currentOffset > -this.itemWidth * 2) {
+        const leftBufferElements = Math.floor(this.visibleItemsOffset / 2);
+        const leftThreshold = -this.itemWidth * (leftBufferElements - 2);
+        
+        if (this.currentOffset > leftThreshold) {
             const firstItemIndex = parseInt(this.track.firstElementChild.getAttribute('data-sequence'));
-            const prevItemIndex = (firstItemIndex - 1 + this.originalItems.length) % this.originalItems.length;
+            
+            const prevItemIndex = this.trueModulo(firstItemIndex - 1, this.originalItems.length);
+            
             this.addItemAtPosition(prevItemIndex, 'left');
             
             this.currentOffset -= this.itemWidth;
@@ -1008,7 +1044,9 @@ class InfiniteSlider {
         const rightThreshold = -this.itemWidth * (this.visibleItems - this.visibleItemsOffsetRight);
         if (this.currentOffset < rightThreshold) {
             const lastItemIndex = parseInt(this.track.lastElementChild.getAttribute('data-sequence'));
-            const nextItemIndex = (lastItemIndex + 1) % this.originalItems.length;
+            
+            const nextItemIndex = this.trueModulo(lastItemIndex + 1, this.originalItems.length);
+            
             this.addItemAtPosition(nextItemIndex, 'right');
             
             if (this.track.children.length > this.visibleItems) {
@@ -1121,7 +1159,6 @@ class InfiniteSlider {
             
             // Jeśli jesteśmy blisko końca/początku - idź tam bezpośrednio
             if (distanceToEnd < boundaryTolerance) {
-                console.log(`🎯 Boundary snap to END: ${this.currentOffset} → ${this.minOffset}`);
                 this.currentOffset = this.minOffset;
                 this.baseOffset = this.currentOffset; // Resetuj baseOffset
                 this.updateTransform();
@@ -1136,7 +1173,6 @@ class InfiniteSlider {
             }
             
             if (distanceToStart < boundaryTolerance) {
-                console.log(`🎯 Boundary snap to START: ${this.currentOffset} → ${this.maxOffset}`);
                 this.currentOffset = this.maxOffset;
                 this.baseOffset = this.currentOffset; // Resetuj baseOffset  
                 this.updateTransform();
@@ -1152,7 +1188,6 @@ class InfiniteSlider {
         }
         
         // KROK 2: Normalne snappowanie do elementów (tylko jeśli nie było boundary snap)
-        console.log(`📐 Normal snap: currentOffset=${this.currentOffset}, baseOffset=${this.baseOffset}`);
         const totalMove = this.currentOffset - this.baseOffset;
         const elementsMoved = Math.round(totalMove / this.itemWidth);
         this.baseOffset += elementsMoved * this.itemWidth;
@@ -1177,7 +1212,6 @@ class InfiniteSlider {
             const distanceToStart = Math.abs(this.currentOffset - this.maxOffset);
             
             if (distanceToEnd < boundaryTolerance) {
-                console.log(`🎯 Animated boundary snap to END: ${this.currentOffset} → ${this.minOffset}`);
                 this.currentOffset = this.minOffset;
                 this.baseOffset = this.currentOffset;
                 
@@ -1195,7 +1229,6 @@ class InfiniteSlider {
             }
             
             if (distanceToStart < boundaryTolerance) {
-                console.log(`🎯 Animated boundary snap to START: ${this.currentOffset} → ${this.maxOffset}`);
                 this.currentOffset = this.maxOffset;
                 this.baseOffset = this.currentOffset;
                 
@@ -1214,7 +1247,6 @@ class InfiniteSlider {
         }
         
         // KROK 2: Normalne snappowanie (tylko jeśli nie było boundary snap)
-        console.log(`📐 Normal animated snap: currentOffset=${this.currentOffset}, baseOffset=${this.baseOffset}`);
         const totalMove = this.currentOffset - this.baseOffset;
         const elementsMoved = Math.round(totalMove / this.itemWidth);
         
