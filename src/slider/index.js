@@ -12,7 +12,7 @@ import { icoSlider } from '../../misc/icons.jsx'
 import './style.scss';
 import './admin.scss';
 
-import { name } from './block.json'
+import metadata from './block.json'
 
 // Funkcja sprawdzająca czy slider ID już istnieje w edytorze
 const checkForDuplicateSliderIds = (currentClientId, currentSliderId) => {
@@ -51,7 +51,7 @@ const generateUniqueSliderID = (currentClientId) => {
     return newId;
 };
 
-registerBlockType( name, {
+registerBlockType( metadata.name, {
 	icon: icoSlider,
 
     providesContext: {

@@ -4,9 +4,9 @@ import { __ } from '@wordpress/i18n';
 
 import { icoSliderElement } from '../../misc/icons.jsx'
 
-import { name } from './block.json'
+import metadata from './block.json'
 
-registerBlockType( name, {
+registerBlockType( metadata.name, {
     icon: icoSliderElement,
 
     attributes: {
