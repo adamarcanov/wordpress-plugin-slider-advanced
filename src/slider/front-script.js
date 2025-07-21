@@ -1434,23 +1434,23 @@ class InfiniteSlider {
     }
 
     // Debug function to see current state
-    debugState() {
-        return {
-            currentOffset: this.currentOffset,
-            baseOffset: this.baseOffset,
-            minOffset: this.minOffset,
-            maxOffset: this.maxOffset,
-            boundaryTolerance: Math.abs(this.itemWidth * 0.3),
-            itemWidth: this.itemWidth,
-            containerWidth: this.containerWidth,
-            distanceToEnd: this.currentOffset - this.minOffset,
-            distanceToStart: this.maxOffset - this.currentOffset,
-            slidesToEnd: (this.currentOffset - this.minOffset) / this.itemWidth,
-            slidesToStart: (this.maxOffset - this.currentOffset) / this.itemWidth,
-            totalSlides: this.originalItems.length,
-            isInfinite: this.options.infinite
-        };
-    }
+    // debugState() {
+    //     return {
+    //         currentOffset: this.currentOffset,
+    //         baseOffset: this.baseOffset,
+    //         minOffset: this.minOffset,
+    //         maxOffset: this.maxOffset,
+    //         boundaryTolerance: Math.abs(this.itemWidth * 0.3),
+    //         itemWidth: this.itemWidth,
+    //         containerWidth: this.containerWidth,
+    //         distanceToEnd: this.currentOffset - this.minOffset,
+    //         distanceToStart: this.maxOffset - this.currentOffset,
+    //         slidesToEnd: (this.currentOffset - this.minOffset) / this.itemWidth,
+    //         slidesToStart: (this.maxOffset - this.currentOffset) / this.itemWidth,
+    //         totalSlides: this.originalItems.length,
+    //         isInfinite: this.options.infinite
+    //     };
+    // }
 }
 
 // Initialize all sliders on the page
@@ -1510,51 +1510,51 @@ sliders.forEach((slider, i) => {
     }, 500);
 });
 
-// API for external scripts
-window.arcanovSliderAPI = {
-    getSlider: (sliderId) => {
-        return window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
-    },
+// // API for external scripts
+// window.arcanovSliderAPI = {
+//     getSlider: (sliderId) => {
+//         return window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
+//     },
     
-    getAllSliders: () => {
-        return window.arcanovSliders || {};
-    },
+//     getAllSliders: () => {
+//         return window.arcanovSliders || {};
+//     },
     
-    getHoveredSlider: () => {
-        if (!window.arcanovSliders) return null;
+//     getHoveredSlider: () => {
+//         if (!window.arcanovSliders) return null;
         
-        return Object.values(window.arcanovSliders).find(slider => slider.isHovered) || null;
-    },
+//         return Object.values(window.arcanovSliders).find(slider => slider.isHovered) || null;
+//     },
 
-    // Configure wrap around animation for a specific slider
-    setWrapAroundAnimation: (sliderId, duration = 500, easing = 'ease-out') => {
-        const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
-        if (slider) {
-            slider.setWrapAroundAnimation(duration, easing);
-        }
-    },
+//     // Configure wrap around animation for a specific slider
+//     setWrapAroundAnimation: (sliderId, duration = 500, easing = 'ease-out') => {
+//         const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
+//         if (slider) {
+//             slider.setWrapAroundAnimation(duration, easing);
+//         }
+//     },
 
-    // Set reading direction for a specific slider
-    setReadingDirection: (sliderId, direction) => {
-        const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
-        if (slider) {
-            slider.setReadingDirection(direction);
-        }
-    },
+//     // Set reading direction for a specific slider
+//     setReadingDirection: (sliderId, direction) => {
+//         const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
+//         if (slider) {
+//             slider.setReadingDirection(direction);
+//         }
+//     },
 
-    // Get reading direction for a specific slider
-    getReadingDirection: (sliderId) => {
-        const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
-        return slider ? slider.getReadingDirection() : null;
-    },
+//     // Get reading direction for a specific slider
+//     getReadingDirection: (sliderId) => {
+//         const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
+//         return slider ? slider.getReadingDirection() : null;
+//     },
 
-    debugSlider: (sliderId) => {
-        const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
-        if (slider) {
-            const state = slider.debugState();
-            console.table(state);
-            return state;
-        }
-        return null;
-    }
-};
+//     debugSlider: (sliderId) => {
+//         const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
+//         if (slider) {
+//             const state = slider.debugState();
+//             console.table(state);
+//             return state;
+//         }
+//         return null;
+//     }
+// };
