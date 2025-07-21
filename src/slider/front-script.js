@@ -56,7 +56,7 @@ class InfiniteSlider {
         
         // Auto-slideshow properties
         this.isSlideshow = false;
-        this.slideshowInterval = options.slideshowInterval || 3000;
+        this.slideshowInterval = options.slideshowInterval || 6000;
         this.slideshowTimer = null;
         this.slideshowDirection = 1;
         this.shouldResumeSlideshow = false;
@@ -571,7 +571,7 @@ class InfiniteSlider {
         this.startMomentum(velocity);
     }
 
-    startSlideshow(direction = 1, interval = 3000) {
+    startSlideshow(direction = 1, interval = this.slideshowInterval) {
         this.stopAllAnimations();
         
         this.isSlideshow = true;
@@ -1247,7 +1247,7 @@ class InfiniteSlider {
         this.prevSlideWithWrapAround();
     }
 
-    startAutoSlideshow(direction = 1, interval = 3000) {
+    startAutoSlideshow(direction = 1, interval = this.slideshowInterval) {
         this.startSlideshow(direction, interval);
     }
 
