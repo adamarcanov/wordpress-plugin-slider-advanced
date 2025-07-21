@@ -58,18 +58,17 @@ class InfiniteSlider {
         this.isSlideshow = false;
         this.slideshowInterval = options.slideshowInterval || 3000;
         this.slideshowTimer = null;
-        this.slideshowProgressStart = 0;
         this.slideshowDirection = 1;
         this.shouldResumeSlideshow = false;
+        this.slideshowStartTime = 0;
+        this.slideshowPausedTime = 0;
+        this.slideshowElapsedBeforePause = 0;
         
         // Progress bar properties
         this.progressBar = container.querySelector('.arcanov-slider__progress');
         this.progressFill = this.progressBar ? this.progressBar.querySelector('.arcanov-slider__progress-fill') : null;
         this.progressConfig = config.autoSlideshow?.progressBar || { enabled: false, type: 'linear' };
         this.progressAnimationFrame = null;
-        this.isProgressPaused = false;
-        this.progressPauseTime = 0;
-        this.progressElapsedTime = 0;
         
         // Velocity tracking
         this.lastPositions = [];
@@ -156,49 +155,7 @@ class InfiniteSlider {
         this.updateTransform();
     }
 
-    // Progress Bar Methods
-    resetProgress() {
-        if (!this.progressBar || !this.progressConfig.enabled) return;
-        
-        this.progressElapsedTime = 0;
-        this.progressPauseTime = 0;
-        this.isProgressPaused = false;
-        this.container.classList.remove('paused');
-        
-        if (this.progressAnimationFrame) {
-            cancelAnimationFrame(this.progressAnimationFrame);
-        }
-        
-        this.updateProgressBar(0);
-    }
-
-    pauseProgress() {
-        if (!this.progressBar || !this.progressConfig.enabled || !this.isSlideshow) return;
-        
-        this.isProgressPaused = true;
-        this.progressPauseTime = Date.now();
-        this.container.classList.add('paused');
-        
-        if (this.progressAnimationFrame) {
-            cancelAnimationFrame(this.progressAnimationFrame);
-        }
-    }
-
-    resumeProgress() {
-        if (!this.progressBar || !this.progressConfig.enabled || !this.isSlideshow) return;
-        
-        if (this.isProgressPaused && this.progressPauseTime > 0) {
-            const pausedDuration = Date.now() - this.progressPauseTime;
-            this.slideshowProgressStart += pausedDuration;
-        }
-        
-        this.isProgressPaused = false;
-        this.progressPauseTime = 0;
-        this.container.classList.remove('paused');
-        
-        this.animateProgress();
-    }
-
+    // Progress Bar Methods (only visual indicators)
     updateProgressBar(progress) {
         if (!this.progressFill) return;
         
@@ -214,19 +171,28 @@ class InfiniteSlider {
         }
     }
 
-    animateProgress() {
-        if (!this.progressBar || !this.progressConfig.enabled || !this.isSlideshow || this.isProgressPaused) {
+    updateProgressFromSlideshowState() {
+        if (!this.progressBar || !this.progressConfig.enabled || !this.isSlideshow) {
             return;
         }
         
-        const now = Date.now();
-        const elapsed = now - this.slideshowProgressStart;
-        const progress = elapsed / this.slideshowInterval;
+        let progress = 0;
+        
+        if (this.slideshowPausedTime > 0) {
+            // Currently paused - show progress up to pause point
+            progress = this.slideshowElapsedBeforePause / this.slideshowInterval;
+        } else {
+            // Currently running - calculate current progress
+            const now = Date.now();
+            const totalElapsed = this.slideshowElapsedBeforePause + (now - this.slideshowStartTime);
+            progress = totalElapsed / this.slideshowInterval;
+        }
         
         this.updateProgressBar(progress);
         
-        if (progress < 1) {
-            this.progressAnimationFrame = requestAnimationFrame(() => this.animateProgress());
+        // Continue animation if slideshow is running
+        if (this.isSlideshow && this.slideshowPausedTime === 0) {
+            this.progressAnimationFrame = requestAnimationFrame(() => this.updateProgressFromSlideshowState());
         }
     }
 
@@ -470,9 +436,6 @@ class InfiniteSlider {
         this.stopAutoAnimation();
         this.stopMomentum();
         
-        // Reset progress bar on manual slide change
-        this.resetProgress();
-        
         const requiredVelocity = 0.8;
         this.startMomentumFromButton(requiredVelocity);
     }
@@ -484,9 +447,6 @@ class InfiniteSlider {
         
         this.stopAutoAnimation();
         this.stopMomentum();
-        
-        // Reset progress bar on manual slide change
-        this.resetProgress();
         
         const requiredVelocity = -0.8;
         this.startMomentumFromButton(requiredVelocity);
@@ -516,35 +476,90 @@ class InfiniteSlider {
             this.slideshowTimer = null;
         }
         
-        this.resetProgress();
+        this.slideshowStartTime = 0;
+        this.slideshowPausedTime = 0;
+        this.slideshowElapsedBeforePause = 0;
+        this.container.classList.remove('paused');
+        
+        if (this.progressAnimationFrame) {
+            cancelAnimationFrame(this.progressAnimationFrame);
+        }
+        
+        this.updateProgressBar(0);
     }
 
     pauseSlideshow() {
+        if (!this.isSlideshow) return;
+        
+        // Pause the main slideshow timer
         this.isSlideshow = false;
         this.shouldResumeSlideshow = true;
+        this.slideshowPausedTime = Date.now();
         
+        // Calculate elapsed time before pause
+        if (this.slideshowStartTime > 0) {
+            this.slideshowElapsedBeforePause += this.slideshowPausedTime - this.slideshowStartTime;
+        }
+        
+        // Clear the timer
         if (this.slideshowTimer) {
             clearTimeout(this.slideshowTimer);
             this.slideshowTimer = null;
         }
         
-        this.pauseProgress();
+        this.container.classList.add('paused');
+        
+        // Stop progress animation
+        if (this.progressAnimationFrame) {
+            cancelAnimationFrame(this.progressAnimationFrame);
+        }
     }
 
     resumeSlideshow() {
-        if (this.shouldResumeSlideshow && !this.isSlideshow) {
-            this.isSlideshow = true;
-            this.resumeProgress();
-            this.startSlideshowCycle();
-        }
+        if (!this.shouldResumeSlideshow || this.isSlideshow) return;
+        
+        this.isSlideshow = true;
+        this.slideshowStartTime = Date.now();
+        this.slideshowPausedTime = 0;
+        
+        // Calculate remaining time
+        const remainingTime = this.slideshowInterval - this.slideshowElapsedBeforePause;
+        
+        this.container.classList.remove('paused');
+        
+        // Resume progress animation
+        this.updateProgressFromSlideshowState();
+        
+        // Set timer for remaining time
+        this.slideshowTimer = setTimeout(() => {
+            if (!this.isSlideshow) return;
+            
+            if (this.slideshowDirection > 0) {
+                this.moveRightSmooth(true);
+            } else {
+                this.moveLeftSmooth(true);
+            }
+            
+            setTimeout(() => {
+                if (this.isSlideshow) {
+                    this.startSlideshowCycle();
+                }
+            }, 300);
+            
+        }, Math.max(0, remainingTime));
     }
 
     startSlideshowCycle() {
         if (!this.isSlideshow) return;
         
-        this.slideshowProgressStart = Date.now();
-        this.resetProgress();
-        this.animateProgress();
+        // Reset slideshow timing
+        this.slideshowStartTime = Date.now();
+        this.slideshowElapsedBeforePause = 0;
+        this.slideshowPausedTime = 0;
+        
+        // Start progress animation
+        this.updateProgressBar(0);
+        this.updateProgressFromSlideshowState();
         
         this.slideshowTimer = setTimeout(() => {
             if (!this.isSlideshow) return;
@@ -755,7 +770,6 @@ class InfiniteSlider {
             if (this.isSlideshow) {
                 this.pauseSlideshow();
             }
-            this.pauseProgress();
             this.startDrag(e);
         });
         
@@ -763,7 +777,6 @@ class InfiniteSlider {
         document.addEventListener('mouseup', () => {
             this.endDrag();
             setTimeout(() => {
-                this.resumeProgress();
                 this.resumeSlideshow();
             }, 100);
         });
@@ -782,7 +795,6 @@ class InfiniteSlider {
                 this.pauseSlideshow();
             }
             
-            this.pauseProgress();
             this.startDrag(e.touches[0]);
         }, { passive: false });
 
@@ -799,7 +811,6 @@ class InfiniteSlider {
         this.track.addEventListener('touchend', (e) => {
             this.endDrag();
             setTimeout(() => {
-                this.resumeProgress();
                 this.resumeSlideshow();
             }, 100);
         }, { passive: false });

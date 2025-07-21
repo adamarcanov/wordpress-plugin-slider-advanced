@@ -41,7 +41,6 @@
                 height: 100%;
                 background: var(--wp--preset--gradient--cool-to-warm-spectrum);
                 width: 0%;
-                transition: width 0.1s ease;
                 border-radius: 2px;
             }
         }
@@ -69,14 +68,7 @@
                     stroke-width: 2;
                     stroke-dasharray: 62.83; /* 2 * PI * r = 2 * 3.14159 * 10 */
                     stroke-dashoffset: 62.83;
-                    transition: stroke-dashoffset 0.1s ease;
                 }
-            }
-        }
-        
-        &.paused {
-            .arcanov-slider__progress-fill {
-                transition: none !important;
             }
         }
     }
