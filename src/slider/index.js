@@ -334,7 +334,7 @@ registerBlockType( name, {
                                     if (isFullWidth) {
                                         style.width = '100vw'
                                     } else {
-                                        style.width = '300px' // default fallback
+                                        style.width = defaultWidth
                                     }
                                     setAttributes({ style: JSON.stringify(style) })
                                 }}

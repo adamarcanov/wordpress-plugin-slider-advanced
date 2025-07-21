@@ -196,6 +196,80 @@ class InfiniteSlider {
         }
     }
 
+    // Check if slider is at boundaries (for non-infinite mode)
+    isAtStart() {
+        if (this.options.infinite) return false;
+        return this.currentOffset >= this.maxOffset - 10; // 10px tolerance
+    }
+
+    isAtEnd() {
+        if (this.options.infinite) return false;
+        return this.currentOffset <= this.minOffset + 10; // 10px tolerance
+    }
+
+    // Jump to opposite end for wrap-around
+    jumpToStart() {
+        if (this.options.infinite) return;
+        this.currentOffset = this.maxOffset;
+        this.baseOffset = this.currentOffset;
+        this.updateTransform();
+    }
+
+    jumpToEnd() {
+        if (this.options.infinite) return;
+        this.currentOffset = this.minOffset;
+        this.baseOffset = this.currentOffset;
+        this.updateTransform();
+    }
+
+    // Execute movement with optional wrap around for non-infinite mode
+    executeMovement(direction, allowWrapAround = false, fromSlideshow = false) {
+        // Check if we need to wrap around in non-infinite mode
+        let shouldWrapAround = false;
+        
+        if (!this.options.infinite && allowWrapAround) {
+            if (direction > 0 && this.isAtEnd()) {
+                shouldWrapAround = true;
+            } else if (direction < 0 && this.isAtStart()) {
+                shouldWrapAround = true;
+            }
+        }
+        
+        if (shouldWrapAround) {
+            // For slideshow wrap around, don't stop slideshow
+            if (!fromSlideshow && this.isSlideshow) {
+                this.stopSlideshow();
+                this.shouldResumeSlideshow = true;
+            }
+            
+            // Jump to opposite end instead of normal movement
+            if (direction > 0) {
+                this.jumpToStart();
+            } else {
+                this.jumpToEnd();
+            }
+            
+            // If not from slideshow, restart slideshow after wrap around
+            if (!fromSlideshow && this.shouldResumeSlideshow) {
+                setTimeout(() => {
+                    if (this.shouldResumeSlideshow && !this.isSlideshow) {
+                        this.startSlideshow(this.slideshowDirection, this.slideshowInterval);
+                    }
+                }, 300);
+            }
+            
+            return true; // Indicate that wrap around occurred
+        } else {
+            // Normal movement
+            if (direction > 0) {
+                this.moveRightSmooth(fromSlideshow);
+            } else {
+                this.moveLeftSmooth(fromSlideshow);
+            }
+            return false; // Normal movement occurred
+        }
+    }
+
     populateTrack() {
         const originalElements = Array.from(this.track.children);
         this.track.innerHTML = '';
@@ -318,9 +392,9 @@ class InfiniteSlider {
                 e.preventDefault();
                 
                 if (navElement.classList.contains('arcanov-slider__navigation--next')) {
-                    this.moveRightSmooth();
+                    this.nextSlideWithWrapAround(); // Use wrap around version
                 } else if (navElement.classList.contains('arcanov-slider__navigation--prev')) {
-                    this.moveLeftSmooth();
+                    this.prevSlideWithWrapAround(); // Use wrap around version
                 }
             });
             
@@ -351,22 +425,22 @@ class InfiniteSlider {
                 switch(e.key) {
                     case 'ArrowLeft':
                         e.preventDefault();
-                        hoveredSlider.prevSlide();
+                        hoveredSlider.prevSlideWithWrapAround(); // Use wrap around version
                         break;
                     case 'ArrowRight':
                         e.preventDefault();
-                        hoveredSlider.nextSlide();
+                        hoveredSlider.nextSlideWithWrapAround(); // Use wrap around version
                         break;
                     case 'ArrowUp':
                         if (hoveredSlider.options.direction === 'vertical') {
                             e.preventDefault();
-                            hoveredSlider.prevSlide();
+                            hoveredSlider.prevSlideWithWrapAround(); // Use wrap around version
                         }
                         break;
                     case 'ArrowDown':
                         if (hoveredSlider.options.direction === 'vertical') {
                             e.preventDefault();
-                            hoveredSlider.nextSlide();
+                            hoveredSlider.nextSlideWithWrapAround(); // Use wrap around version
                         }
                         break;
                 }
@@ -454,6 +528,21 @@ class InfiniteSlider {
         
         const requiredVelocity = -0.8;
         this.startMomentumFromButton(requiredVelocity);
+    }
+
+    // Button/Keyboard methods with wrap around support
+    prevSlideWithWrapAround() {
+        this.stopAutoAnimation();
+        this.stopMomentum();
+        
+        this.executeMovement(-1, true, false);
+    }
+
+    nextSlideWithWrapAround() {
+        this.stopAutoAnimation();
+        this.stopMomentum();
+        
+        this.executeMovement(1, true, false);
     }
 
     startMomentumFromButton(velocity) {
@@ -568,11 +657,8 @@ class InfiniteSlider {
         this.slideshowTimer = setTimeout(() => {
             if (!this.isSlideshow) return;
             
-            if (this.slideshowDirection > 0) {
-                this.moveRightSmooth(true);
-            } else {
-                this.moveLeftSmooth(true);
-            }
+            // Use executeMovement with wrap around enabled for slideshow
+            this.executeMovement(this.slideshowDirection, true, true);
             
             setTimeout(() => {
                 if (this.isSlideshow) {
@@ -633,7 +719,7 @@ class InfiniteSlider {
         if (!this.isAutoAnimating) return;
         
         const newOffset = this.currentOffset + this.autoVelocity;
-        this.currentOffset = this.clampOffset(newOffset); // Apply boundaries
+        this.currentOffset = this.clampOffset(newOffset);
         
         this.checkAndAddElements();
         this.updateTransform();
@@ -984,7 +1070,7 @@ class InfiniteSlider {
         if (!this.isMomentumAnimating) return;
         
         const newOffset = this.currentOffset + this.velocity;
-        this.currentOffset = this.clampOffset(newOffset); // Apply boundaries
+        this.currentOffset = this.clampOffset(newOffset);
         
         this.checkAndAddElements();
         this.updateTransform();
@@ -1044,11 +1130,11 @@ class InfiniteSlider {
 
     // PUBLIC API METHODS
     nextSlide() {
-        this.moveRightSmooth();
+        this.nextSlideWithWrapAround(); // Use wrap around version for API
     }
 
     prevSlide() {
-        this.moveLeftSmooth();
+        this.prevSlideWithWrapAround(); // Use wrap around version for API
     }
 
     startAutoSlideshow(direction = 1, interval = 3000) {
