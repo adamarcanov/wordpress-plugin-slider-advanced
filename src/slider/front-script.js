@@ -160,7 +160,7 @@ class InfiniteSlider {
         this.updateTransform();
     }
 
-    // Progress Bar Methods (only visual indicators)
+    // Progress Bar Methods
     updateProgressBar(progress) {
         if (!this.progressFill) return;
         
@@ -416,9 +416,9 @@ class InfiniteSlider {
                 e.preventDefault();
                 
                 if (navElement.classList.contains('arcanov-slider__navigation--next')) {
-                    this.nextSlideWithWrapAround(); // Use wrap around version
+                    this.nextSlideWithWrapAround();
                 } else if (navElement.classList.contains('arcanov-slider__navigation--prev')) {
-                    this.prevSlideWithWrapAround(); // Use wrap around version
+                    this.prevSlideWithWrapAround();
                 }
             });
             
@@ -449,22 +449,22 @@ class InfiniteSlider {
                 switch(e.key) {
                     case 'ArrowLeft':
                         e.preventDefault();
-                        hoveredSlider.prevSlideWithWrapAround(); // Use wrap around version
+                        hoveredSlider.prevSlideWithWrapAround();
                         break;
                     case 'ArrowRight':
                         e.preventDefault();
-                        hoveredSlider.nextSlideWithWrapAround(); // Use wrap around version
+                        hoveredSlider.nextSlideWithWrapAround();
                         break;
                     case 'ArrowUp':
                         if (hoveredSlider.options.direction === 'vertical') {
                             e.preventDefault();
-                            hoveredSlider.prevSlideWithWrapAround(); // Use wrap around version
+                            hoveredSlider.prevSlideWithWrapAround();
                         }
                         break;
                     case 'ArrowDown':
                         if (hoveredSlider.options.direction === 'vertical') {
                             e.preventDefault();
-                            hoveredSlider.nextSlideWithWrapAround(); // Use wrap around version
+                            hoveredSlider.nextSlideWithWrapAround();
                         }
                         break;
                 }
@@ -558,14 +558,12 @@ class InfiniteSlider {
     prevSlideWithWrapAround() {
         this.stopAutoAnimation();
         this.stopMomentum();
-        
         this.executeMovement(-1, true, false);
     }
 
     nextSlideWithWrapAround() {
         this.stopAutoAnimation();
         this.stopMomentum();
-        
         this.executeMovement(1, true, false);
     }
 
@@ -1065,19 +1063,48 @@ class InfiniteSlider {
             elementsToMove = 1;
         }
         
-        // Calculate targetOffset same as for infinite mode
-        const currentElementOffset = this.currentOffset - this.baseOffset;
-        const currentElementsMoved = Math.round(currentElementOffset / this.itemWidth);
+        let targetOffset;
         
-        let targetElementsMoved;
-        if (elementsToMove === 0) {
-            targetElementsMoved = currentElementsMoved;
+        if (!this.options.infinite) {
+            // For non-infinite, allow reaching boundaries when close
+            const distanceToEnd = this.currentOffset - this.minOffset;
+            const distanceToStart = this.maxOffset - this.currentOffset;
+            
+            if (distanceToEnd < this.itemWidth && distanceToEnd >= 0 && direction < 0) {
+                // Moving towards end and close to end - allow reaching actual end
+                targetOffset = this.minOffset;
+            } else if (distanceToStart < this.itemWidth && distanceToStart >= 0 && direction > 0) {
+                // Moving towards start and close to start - allow reaching actual start
+                targetOffset = this.maxOffset;
+            } else {
+                // Normal element-based movement
+                const currentElementOffset = this.currentOffset - this.baseOffset;
+                const currentElementsMoved = Math.round(currentElementOffset / this.itemWidth);
+                
+                let targetElementsMoved;
+                if (elementsToMove === 0) {
+                    targetElementsMoved = currentElementsMoved;
+                } else {
+                    targetElementsMoved = currentElementsMoved + (elementsToMove * direction);
+                }
+                
+                targetOffset = this.baseOffset + (targetElementsMoved * this.itemWidth);
+                targetOffset = this.clampOffset(targetOffset);
+            }
         } else {
-            targetElementsMoved = currentElementsMoved + (elementsToMove * direction);
+            // Infinite mode - normal behavior
+            const currentElementOffset = this.currentOffset - this.baseOffset;
+            const currentElementsMoved = Math.round(currentElementOffset / this.itemWidth);
+            
+            let targetElementsMoved;
+            if (elementsToMove === 0) {
+                targetElementsMoved = currentElementsMoved;
+            } else {
+                targetElementsMoved = currentElementsMoved + (elementsToMove * direction);
+            }
+            
+            targetOffset = this.baseOffset + (targetElementsMoved * this.itemWidth);
         }
-        
-        let targetOffset = this.baseOffset + (targetElementsMoved * this.itemWidth);
-        if (!this.options.infinite) targetOffset = this.clampOffset(targetOffset);
         
         const distanceToTarget = targetOffset - this.currentOffset;
         
@@ -1097,7 +1124,21 @@ class InfiniteSlider {
         if (!this.isMomentumAnimating) return;
         
         const newOffset = this.currentOffset + this.velocity;
-        this.currentOffset = this.clampOffset(newOffset);
+        
+        if (!this.options.infinite) {
+            const distanceToEnd = this.currentOffset - this.minOffset;
+            const distanceToStart = this.maxOffset - this.currentOffset;
+            
+            // If less than one slide away from boundaries, allow free movement to boundary
+            if ((distanceToEnd < this.itemWidth && this.velocity < 0) || 
+                (distanceToStart < this.itemWidth && this.velocity > 0)) {
+                this.currentOffset = Math.max(this.minOffset, Math.min(this.maxOffset, newOffset));
+            } else {
+                this.currentOffset = this.clampOffset(newOffset);
+            }
+        } else {
+            this.currentOffset = this.clampOffset(newOffset);
+        }
         
         this.checkAndAddElements();
         this.updateTransform();
@@ -1114,10 +1155,44 @@ class InfiniteSlider {
     }
 
     finalizePosition() {
-        const totalMove = this.currentOffset - this.baseOffset;
-        const elementsMoved = Math.round(totalMove / this.itemWidth);
-        this.baseOffset += elementsMoved * this.itemWidth;
-        this.currentOffset = this.clampOffset(this.baseOffset);
+        if (!this.options.infinite) {
+            // For non-infinite sliders, smart boundary handling
+            const distanceToEnd = Math.abs(this.currentOffset - this.minOffset);
+            const distanceToStart = Math.abs(this.currentOffset - this.maxOffset);
+            const snapThreshold = 20; // 20px tolerance
+            
+            if (distanceToEnd < snapThreshold) {
+                // Very close to end - snap to exact end
+                this.currentOffset = this.minOffset;
+                this.baseOffset = this.currentOffset;
+            } else if (distanceToStart < snapThreshold) {
+                // Very close to start - snap to exact start
+                this.currentOffset = this.maxOffset;
+                this.baseOffset = this.currentOffset;
+            } else {
+                // Check if less than one slide away from boundaries
+                const distanceToEndInSlides = (this.currentOffset - this.minOffset) / this.itemWidth;
+                const distanceToStartInSlides = (this.maxOffset - this.currentOffset) / this.itemWidth;
+                
+                if (distanceToEndInSlides < 1.0 || distanceToStartInSlides < 1.0) {
+                    // Less than one slide to boundary - don't snap to elements, keep position
+                    this.currentOffset = this.clampOffset(this.currentOffset);
+                    this.baseOffset = this.currentOffset;
+                } else {
+                    // More than one slide away - normal element snapping
+                    const totalMove = this.currentOffset - this.baseOffset;
+                    const elementsMoved = Math.round(totalMove / this.itemWidth);
+                    this.baseOffset += elementsMoved * this.itemWidth;
+                    this.currentOffset = this.clampOffset(this.baseOffset);
+                }
+            }
+        } else {
+            // Infinite mode - normal behavior
+            const totalMove = this.currentOffset - this.baseOffset;
+            const elementsMoved = Math.round(totalMove / this.itemWidth);
+            this.baseOffset += elementsMoved * this.itemWidth;
+            this.currentOffset = this.clampOffset(this.baseOffset);
+        }
         
         this.updateTransform();
         
@@ -1131,19 +1206,58 @@ class InfiniteSlider {
     }
 
     snapToPosition() {
-        const totalMove = this.currentOffset - this.baseOffset;
-        const elementsMoved = Math.round(totalMove / this.itemWidth);
-        
-        this.baseOffset += elementsMoved * this.itemWidth;
-        this.currentOffset = this.clampOffset(this.baseOffset);
-        
-        this.track.style.transition = 'transform 0.3s ease-out';
-        this.updateTransform();
+        if (!this.options.infinite) {
+            // For non-infinite sliders, smart boundary handling
+            const distanceToEnd = Math.abs(this.currentOffset - this.minOffset);
+            const distanceToStart = Math.abs(this.currentOffset - this.maxOffset);
+            const snapThreshold = 20; // 20px tolerance
+            
+            let targetOffset;
+            
+            if (distanceToEnd < snapThreshold) {
+                // Very close to end - snap to exact end
+                targetOffset = this.minOffset;
+                this.baseOffset = targetOffset;
+            } else if (distanceToStart < snapThreshold) {
+                // Very close to start - snap to exact start
+                targetOffset = this.maxOffset;
+                this.baseOffset = targetOffset;
+            } else {
+                // Check if less than one slide away from boundaries
+                const distanceToEndInSlides = (this.currentOffset - this.minOffset) / this.itemWidth;
+                const distanceToStartInSlides = (this.maxOffset - this.currentOffset) / this.itemWidth;
+                
+                if (distanceToEndInSlides < 1.0 || distanceToStartInSlides < 1.0) {
+                    // Less than one slide to boundary - don't snap to elements, keep position
+                    targetOffset = this.clampOffset(this.currentOffset);
+                    this.baseOffset = targetOffset;
+                } else {
+                    // More than one slide away - normal element snapping
+                    const totalMove = this.currentOffset - this.baseOffset;
+                    const elementsMoved = Math.round(totalMove / this.itemWidth);
+                    this.baseOffset += elementsMoved * this.itemWidth;
+                    targetOffset = this.clampOffset(this.baseOffset);
+                }
+            }
+            
+            this.track.style.transition = 'transform 0.3s ease-out';
+            this.currentOffset = targetOffset;
+            this.updateTransform();
+        } else {
+            // Infinite mode - normal behavior
+            const totalMove = this.currentOffset - this.baseOffset;
+            const elementsMoved = Math.round(totalMove / this.itemWidth);
+            
+            this.baseOffset += elementsMoved * this.itemWidth;
+            this.currentOffset = this.clampOffset(this.baseOffset);
+            
+            this.track.style.transition = 'transform 0.3s ease-out';
+            this.updateTransform();
+        }
         
         setTimeout(() => {
             this.track.style.transition = 'none';
             this.resumeAutoAnimation();
-            // If slideshow should resume, start fresh cycle (reset to 0%)
             if (this.shouldResumeSlideshow && !this.isSlideshow) {
                 this.startSlideshow(this.slideshowDirection, this.slideshowInterval);
             }
@@ -1157,11 +1271,11 @@ class InfiniteSlider {
 
     // PUBLIC API METHODS
     nextSlide() {
-        this.nextSlideWithWrapAround(); // Use wrap around version for API
+        this.nextSlideWithWrapAround();
     }
 
     prevSlide() {
-        this.prevSlideWithWrapAround(); // Use wrap around version for API
+        this.prevSlideWithWrapAround();
     }
 
     startAutoSlideshow(direction = 1, interval = 3000) {
@@ -1221,6 +1335,24 @@ class InfiniteSlider {
 
     getReadingDirection() {
         return this.options.readingDirection;
+    }
+
+    // Debug function to see current state
+    debugState() {
+        return {
+            currentOffset: this.currentOffset,
+            baseOffset: this.baseOffset,
+            minOffset: this.minOffset,
+            maxOffset: this.maxOffset,
+            itemWidth: this.itemWidth,
+            containerWidth: this.containerWidth,
+            distanceToEnd: this.currentOffset - this.minOffset,
+            distanceToStart: this.maxOffset - this.currentOffset,
+            slidesToEnd: (this.currentOffset - this.minOffset) / this.itemWidth,
+            slidesToStart: (this.maxOffset - this.currentOffset) / this.itemWidth,
+            totalSlides: this.originalItems.length,
+            isInfinite: this.options.infinite
+        };
     }
 }
 
@@ -1317,5 +1449,15 @@ window.arcanovSliderAPI = {
     getReadingDirection: (sliderId) => {
         const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
         return slider ? slider.getReadingDirection() : null;
+    },
+
+    debugSlider: (sliderId) => {
+        const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
+        if (slider) {
+            const state = slider.debugState();
+            console.table(state);
+            return state;
+        }
+        return null;
     }
 };
