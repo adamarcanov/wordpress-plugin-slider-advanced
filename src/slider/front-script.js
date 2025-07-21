@@ -86,6 +86,10 @@ class InfiniteSlider {
         this.resizeDebounceTime = 1000; // 1 sekunda
         this.isResizing = false;
         
+        // Wrap around animation properties
+        this.wrapAroundDuration = 500; // Duration for wrap around animation
+        this.wrapAroundEasing = 'ease-out'; // CSS easing for wrap around
+        
         this.options = {
             infinite: config.isInfiniteLoop !== false,
             steps: options.steps || false,
@@ -207,19 +211,31 @@ class InfiniteSlider {
         return this.currentOffset <= this.minOffset + 10; // 10px tolerance
     }
 
-    // Jump to opposite end for wrap-around
+    // Jump to opposite end for wrap-around with smooth animation
     jumpToStart() {
         if (this.options.infinite) return;
+        
+        this.track.style.transition = `transform ${this.wrapAroundDuration}ms ${this.wrapAroundEasing}`;
         this.currentOffset = this.maxOffset;
         this.baseOffset = this.currentOffset;
         this.updateTransform();
+        
+        setTimeout(() => {
+            this.track.style.transition = 'none';
+        }, this.wrapAroundDuration);
     }
 
     jumpToEnd() {
         if (this.options.infinite) return;
+        
+        this.track.style.transition = `transform ${this.wrapAroundDuration}ms ${this.wrapAroundEasing}`;
         this.currentOffset = this.minOffset;
         this.baseOffset = this.currentOffset;
         this.updateTransform();
+        
+        setTimeout(() => {
+            this.track.style.transition = 'none';
+        }, this.wrapAroundDuration);
     }
 
     // Execute movement with optional wrap around for non-infinite mode
@@ -249,13 +265,13 @@ class InfiniteSlider {
                 this.jumpToEnd();
             }
             
-            // If not from slideshow, restart slideshow after wrap around
+            // If not from slideshow, restart slideshow after wrap around (wait for animation)
             if (!fromSlideshow && this.shouldResumeSlideshow) {
                 setTimeout(() => {
                     if (this.shouldResumeSlideshow && !this.isSlideshow) {
                         this.startSlideshow(this.slideshowDirection, this.slideshowInterval);
                     }
-                }, 300);
+                }, this.wrapAroundDuration + 100); // Wait for wrap around animation to complete + buffer
             }
             
             return true; // Indicate that wrap around occurred
@@ -627,17 +643,17 @@ class InfiniteSlider {
         this.slideshowTimer = setTimeout(() => {
             if (!this.isSlideshow) return;
             
-            if (this.slideshowDirection > 0) {
-                this.moveRightSmooth(true);
-            } else {
-                this.moveLeftSmooth(true);
-            }
+            // Use executeMovement with wrap around enabled for slideshow
+            const wasWrapAround = this.executeMovement(this.slideshowDirection, true, true);
+            
+            // Different timing based on whether wrap around occurred
+            const nextCycleDelay = wasWrapAround ? this.wrapAroundDuration + 100 : 300;
             
             setTimeout(() => {
                 if (this.isSlideshow) {
                     this.startSlideshowCycle();
                 }
-            }, 300);
+            }, nextCycleDelay);
             
         }, Math.max(0, remainingTime));
     }
@@ -658,13 +674,16 @@ class InfiniteSlider {
             if (!this.isSlideshow) return;
             
             // Use executeMovement with wrap around enabled for slideshow
-            this.executeMovement(this.slideshowDirection, true, true);
+            const wasWrapAround = this.executeMovement(this.slideshowDirection, true, true);
+            
+            // Different timing based on whether wrap around occurred
+            const nextCycleDelay = wasWrapAround ? this.wrapAroundDuration + 100 : 300;
             
             setTimeout(() => {
                 if (this.isSlideshow) {
                     this.startSlideshowCycle();
                 }
-            }, 300);
+            }, nextCycleDelay);
             
         }, this.slideshowInterval);
     }
@@ -1180,6 +1199,11 @@ class InfiniteSlider {
     setResizeDebounceTime(time) {
         this.resizeDebounceTime = Math.max(100, time); // minimum 100ms
     }
+
+    setWrapAroundAnimation(duration = 500, easing = 'ease-out') {
+        this.wrapAroundDuration = Math.max(100, duration); // minimum 100ms
+        this.wrapAroundEasing = easing;
+    }
 }
 
 // Initialize all sliders on the page
@@ -1253,5 +1277,13 @@ window.arcanovSliderAPI = {
         if (!window.arcanovSliders) return null;
         
         return Object.values(window.arcanovSliders).find(slider => slider.isHovered) || null;
+    },
+
+    // Configure wrap around animation for a specific slider
+    setWrapAroundAnimation: (sliderId, duration = 500, easing = 'ease-out') => {
+        const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
+        if (slider) {
+            slider.setWrapAroundAnimation(duration, easing);
+        }
     }
 };
