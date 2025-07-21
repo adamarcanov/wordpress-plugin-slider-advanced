@@ -20,7 +20,10 @@
 		"@wordpress/block-editor": "12.1.0",
 		"@wordpress/blocks": "12.10.0",
 		"@wordpress/components": "24.0.0",
-		"@wordpress/scripts": "^26.15.0",
-		"@wordpress/data": "^9.3.0"
+		"@wordpress/data": "^9.3.0",
+		"@wordpress/scripts": "^26.15.0"
+	},
+	"dependencies": {
+		"terser-webpack-plugin": "^5.3.14"
 	}
 }
