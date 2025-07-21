@@ -60,7 +60,7 @@ registerBlockType( name, {
 
     edit(props) {
         const { attributes, setAttributes, clientId } = props
-        const { sliderId, spacing, autoSlideshow, autoAnimation, isInfiniteLoop, enableWheelScroll } = attributes
+        const { sliderId, spacing, autoSlideshow, autoAnimation, isInfiniteLoop, enableWheelScroll, readingDirection } = attributes
         const { getBlocksByClientId } = select('core/block-editor')
         const { updateBlockAttributes } = dispatch('core/block-editor')
 
@@ -186,6 +186,24 @@ registerBlockType( name, {
                             }}
                             help={ __( 'Allow horizontal scrolling with trackpad/mouse wheel' ) }
                         />
+
+                        <div style={{ display: 'none' }}>
+                        <SelectControl
+                            label={ __( 'Reading Direction' ) }
+                            value={ readingDirection || 'ltr' }
+                            options={ [
+                                { label: __( 'Left to Right (LTR)' ), value: 'ltr' },
+                                { label: __( 'Right to Left (RTL)' ), value: 'rtl' }
+                            ] }
+                            onChange={ readingDirection => {
+                                setAttributes({ 
+                                    readingDirection,
+                                    timeStamp: Date.now()
+                                })
+                            }}
+                            help={ __( 'Controls wrap-around behavior: LTR wraps end→start, RTL wraps start→end' ) }
+                        />
+                        </div>
                     </PanelBody>
 
                     <PanelBody title={ __( 'Auto-Slideshow' ) } initialOpen={ false }>
@@ -478,7 +496,7 @@ registerBlockType( name, {
         )
     },
     save({ attributes }) {
-        const { sliderId, autoSlideshow, autoAnimation, isInfiniteLoop, enableWheelScroll } = attributes
+        const { sliderId, autoSlideshow, autoAnimation, isInfiniteLoop, enableWheelScroll, readingDirection } = attributes
 
         // Buduj klasy CSS na podstawie prostych atrybutów boolean
         let combinedClassNames = '';
@@ -498,7 +516,8 @@ registerBlockType( name, {
             autoSlideshow,
             autoAnimation,
             isInfiniteLoop,
-            enableWheelScroll
+            enableWheelScroll,
+            readingDirection: readingDirection || 'ltr'
         };
 
         const innerBlocksProps = useInnerBlocksProps.save({});

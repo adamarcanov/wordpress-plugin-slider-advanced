@@ -48,12 +48,16 @@
       "type": "boolean",
       "default": true
     },
+    "readingDirection": {
+      "type": "string",
+      "default": "ltr"
+    },
     "autoSlideshow": {
       "type": "object",
       "default": {
         "enabled": false,
         "direction": 1,
-        "interval": 6000,
+        "interval": 3000,
         "progressBar": {
           "enabled": false,
           "type": "linear"

@@ -96,7 +96,8 @@ class InfiniteSlider {
             animating: options.animating || false,
             startPosition: options.startPosition || null,
             direction: options.direction || 'horizontal',
-            enableWheelScroll: config.enableWheelScroll !== false
+            enableWheelScroll: config.enableWheelScroll !== false,
+            readingDirection: config.readingDirection || 'ltr' // 'ltr' or 'rtl'
         };
 
         this.maxOffset = 0; // START
@@ -238,16 +239,23 @@ class InfiniteSlider {
         }, this.wrapAroundDuration);
     }
 
-    // Execute movement with optional wrap around for non-infinite mode
+    // Execute movement with reading-direction-aware wrap around for non-infinite mode
     executeMovement(direction, allowWrapAround = false, fromSlideshow = false) {
-        // Check if we need to wrap around in non-infinite mode
+        // Check if we need to wrap around in non-infinite mode based on reading direction
         let shouldWrapAround = false;
         
         if (!this.options.infinite && allowWrapAround) {
-            if (direction > 0 && this.isAtEnd()) {
-                shouldWrapAround = true;
-            } else if (direction < 0 && this.isAtStart()) {
-                shouldWrapAround = true;
+            // Reading direction determines wrap around behavior
+            if (this.options.readingDirection === 'ltr') {
+                // LTR: Only wrap from end to start (like turning page in book)
+                if (direction > 0 && this.isAtEnd()) {
+                    shouldWrapAround = true;
+                }
+            } else if (this.options.readingDirection === 'rtl') {
+                // RTL: Only wrap from start to end (Arabic/Hebrew reading pattern)
+                if (direction < 0 && this.isAtStart()) {
+                    shouldWrapAround = true;
+                }
             }
         }
         
@@ -258,11 +266,11 @@ class InfiniteSlider {
                 this.shouldResumeSlideshow = true;
             }
             
-            // Jump to opposite end instead of normal movement
-            if (direction > 0) {
-                this.jumpToStart();
+            // Jump to opposite end based on reading direction
+            if (this.options.readingDirection === 'ltr') {
+                this.jumpToStart(); // End reached, go to start
             } else {
-                this.jumpToEnd();
+                this.jumpToEnd(); // Start reached, go to end
             }
             
             // If not from slideshow, restart slideshow after wrap around (wait for animation)
@@ -1204,6 +1212,16 @@ class InfiniteSlider {
         this.wrapAroundDuration = Math.max(100, duration); // minimum 100ms
         this.wrapAroundEasing = easing;
     }
+
+    setReadingDirection(direction) {
+        if (direction === 'ltr' || direction === 'rtl') {
+            this.options.readingDirection = direction;
+        }
+    }
+
+    getReadingDirection() {
+        return this.options.readingDirection;
+    }
 }
 
 // Initialize all sliders on the page
@@ -1285,5 +1303,19 @@ window.arcanovSliderAPI = {
         if (slider) {
             slider.setWrapAroundAnimation(duration, easing);
         }
+    },
+
+    // Set reading direction for a specific slider
+    setReadingDirection: (sliderId, direction) => {
+        const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
+        if (slider) {
+            slider.setReadingDirection(direction);
+        }
+    },
+
+    // Get reading direction for a specific slider
+    getReadingDirection: (sliderId) => {
+        const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
+        return slider ? slider.getReadingDirection() : null;
     }
 };
