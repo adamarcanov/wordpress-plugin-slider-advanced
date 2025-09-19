@@ -34,6 +34,11 @@ class InfiniteSlider {
         this.startY = 0;
         this.startOffset = 0;
         
+        // Click blocking properties
+        this.dragDistance = 0;
+        this.dragStartTime = 0;
+        this.wasDragging = false;
+        
         // These will be calculated dynamically in init()
         this.visibleItemsOffset = 0;
         this.visibleItemsOffsetRight = 0;
@@ -111,6 +116,7 @@ class InfiniteSlider {
 
         this.init();
         this.setupEventListeners();
+        this.setupClickBlocking(); // Added click blocking
         this.setupNavigationListeners();
         this.setupKeyboardListeners();
         this.setupWheelListeners();
@@ -186,6 +192,27 @@ class InfiniteSlider {
         }
         
         this.updateTransform();
+    }
+
+    // Click blocking implementation
+    setupClickBlocking() {
+        // Universal click blocking for any interactive element
+        this.container.addEventListener('click', (e) => {
+            if (this.wasDragging) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                return false;
+            }
+        }, true); // capture phase - intercepts BEFORE other handlers
+
+        // Additional mousedown handling for better UX
+        this.container.addEventListener('mousedown', (e) => {
+            // Prevent focus on links during potential drag
+            if (e.target.blur) {
+                e.target.blur();
+            }
+        }, true);
     }
 
     // Progress Bar Methods
@@ -985,8 +1012,6 @@ class InfiniteSlider {
         return bestElement ? { element: bestElement, sequence: bestSequence, index: bestIndex } : null;
     }
 
-
-
     addPositionToHistory(x, timestamp) {
         this.lastPositions.push({ x, timestamp });
         
@@ -1068,6 +1093,11 @@ class InfiniteSlider {
         this.startOffset = this.currentOffset;
         this.track.style.cursor = 'grabbing';
         
+        // Initialize click blocking properties
+        this.dragDistance = 0;
+        this.dragStartTime = Date.now();
+        this.wasDragging = false;
+        
         this.dragDirection = null;
         this.isDirectionSet = false;
         
@@ -1081,6 +1111,9 @@ class InfiniteSlider {
         
         const deltaX = e.clientX - this.startX;
         const deltaY = e.clientY - this.startY;
+        
+        // Update drag distance for click blocking
+        this.dragDistance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
         
         if (!this.isDirectionSet) {
             const detectedDirection = this.determineDragDirection(deltaX, deltaY);
@@ -1158,6 +1191,11 @@ class InfiniteSlider {
         this.isDragging = false;
         this.track.style.cursor = 'grab';
         
+        const dragTime = Date.now() - this.dragStartTime;
+        
+        // Determine if there was a significant drag for click blocking
+        this.wasDragging = this.dragDistance > 3 || dragTime > 150;
+        
         this.dragDirection = null;
         this.isDirectionSet = false;
         
@@ -1174,6 +1212,11 @@ class InfiniteSlider {
         }
         
         this.startMomentum(velocity);
+        
+        // Reset drag blocking flag after a short delay
+        setTimeout(() => {
+            this.wasDragging = false;
+        }, 50);
     }
 
     startMomentum(initialVelocity) {
