@@ -999,7 +999,7 @@ class InfiniteSlider {
             // KLONOWANIE tylko gdy rzeczywiście trzeba
             const itemCountDifference = Math.abs(newVisibleItems - this.visibleItems);
             if (itemCountDifference > 2) {
-                console.log(`🔥 Heavy resize: repopulating track (${this.visibleItems} → ${newVisibleItems})`);
+                // console.log(`🔥 Heavy resize: repopulating track (${this.visibleItems} → ${newVisibleItems})`);
                 
                 // Zapisz pozycję przed populateTrack
                 const anchorInfo = this.findBestAnchorElement();
