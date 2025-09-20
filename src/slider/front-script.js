@@ -121,6 +121,14 @@ class InfiniteSlider {
         this.setupKeyboardListeners();
         this.setupWheelListeners();
         window.addEventListener('resize', () => this.handleResizeDebounced());
+        
+        // Add orientation change listener for mobile
+        window.addEventListener('orientationchange', () => {
+            // Delay to allow for orientation change to complete
+            setTimeout(() => {
+                this.handleResizeDebounced();
+            }, 300);
+        });
     }
 
     trueModulo(value, mod) {
@@ -130,19 +138,75 @@ class InfiniteSlider {
     calculateItemWidth() {
         if (this.originalItems.length === 0) return 200;
         
+        // Pobierz faktyczny wymiar pierwszego elementu (uwzględnia CSS max-width)
+        const firstElement = this.originalItems[0];
+        const computedStyle = window.getComputedStyle(firstElement);
+        const actualWidth = firstElement.getBoundingClientRect().width;
+        
+        if (actualWidth > 0) {
+            return actualWidth;
+        }
+        
+        // Fallback - sprawdź style config
         if (this.styleConfig.width) {
             if (this.styleConfig.width.includes('px')) {
-                return parseInt(this.styleConfig.width);
+                const pxWidth = parseInt(this.styleConfig.width);
+                
+                // Sprawdź czy max-width ogranicza szerokość
+                if (this.styleConfig.maxWidth) {
+                    if (this.styleConfig.maxWidth.includes('vw')) {
+                        const vw = parseFloat(this.styleConfig.maxWidth);
+                        const maxWidthPx = (window.innerWidth * vw) / 100;
+                        return Math.min(pxWidth, maxWidthPx);
+                    }
+                }
+                
+                return pxWidth;
             } else if (this.styleConfig.width.includes('vw')) {
                 const vw = parseFloat(this.styleConfig.width);
-                return (window.innerWidth * vw) / 100;
+                let calculatedWidth = (window.innerWidth * vw) / 100;
+                
+                // Sprawdź max-width
+                if (this.styleConfig.maxWidth && this.styleConfig.maxWidth.includes('vw')) {
+                    const maxVw = parseFloat(this.styleConfig.maxWidth);
+                    const maxWidthPx = (window.innerWidth * maxVw) / 100;
+                    calculatedWidth = Math.min(calculatedWidth, maxWidthPx);
+                }
+                
+                return calculatedWidth;
             } else if (this.styleConfig.width.includes('%')) {
                 const percent = parseFloat(this.styleConfig.width);
                 return (this.container.offsetWidth * percent) / 100;
             }
         }
         
-        return this.originalItems[0].offsetWidth || 200;
+        return firstElement.offsetWidth || 200;
+    }
+
+    recalculateItemDimensions() {
+        const oldItemWidth = this.itemWidth;
+        this.itemWidth = this.calculateItemWidth();
+        
+        // Jeśli wymiar się zmienił, zaktualizuj pozycje proporcjonalnie
+        if (Math.abs(oldItemWidth - this.itemWidth) > 1) {
+            const scaleFactor = this.itemWidth / oldItemWidth;
+            
+            this.currentOffset *= scaleFactor;
+            this.baseOffset *= scaleFactor;
+            
+            if (!this.options.infinite) {
+                const totalWidth = this.originalItems.length * this.itemWidth;
+                this.maxOffset = 0;
+                this.minOffset = this.containerWidth - totalWidth;
+                this.currentOffset = this.clampOffset(this.currentOffset);
+                this.baseOffset = this.currentOffset;
+            }
+            
+            this.updateTransform();
+            return true; // Wymiar się zmienił
+        }
+        
+        return false; // Wymiar bez zmian
     }
 
     init() {
@@ -853,6 +917,9 @@ class InfiniteSlider {
             return;
         }
         
+        // === RECALCULATE ITEM DIMENSIONS ===
+        const dimensionsChanged = this.recalculateItemDimensions();
+        
         // === TYLKO SZYBKIE KOREKTY POZYCJI ===
         // Zapisz pozycję kotwicy PRZED zmianą
         let absolutePositionFromStart = 0;
@@ -874,37 +941,43 @@ class InfiniteSlider {
         
         // Update wymiary
         this.containerWidth = newWidth;
-        const oldItemWidth = this.itemWidth;
-        this.itemWidth = this.calculateItemWidth();
         
-        // Przeskaluj pozycję
-        const scaledAbsolutePosition = (absolutePositionFromStart / oldItemWidth) * this.itemWidth;
-        
-        if (this.options.infinite) {
-            // Znajdź kotwicę po resize i przywróć pozycję
-            let anchorIndex = -1;
-            for (let i = 0; i < this.track.children.length; i++) {
-                const sequence = parseInt(this.track.children[i].getAttribute('data-sequence') || -1);
-                if (sequence === anchorSequence) {
-                    anchorIndex = i;
-                    break;
+        // Jeśli wymiary slajdów się zmieniły, już zostały zaktualizowane w recalculateItemDimensions()
+        if (!dimensionsChanged) {
+            const oldItemWidth = this.itemWidth;
+            this.itemWidth = this.calculateItemWidth();
+            
+            // Przeskaluj pozycję tylko jeśli itemWidth się zmienił
+            if (Math.abs(oldItemWidth - this.itemWidth) > 1) {
+                const scaledAbsolutePosition = (absolutePositionFromStart / oldItemWidth) * this.itemWidth;
+                
+                if (this.options.infinite) {
+                    // Znajdź kotwicę po resize i przywróć pozycję
+                    let anchorIndex = -1;
+                    for (let i = 0; i < this.track.children.length; i++) {
+                        const sequence = parseInt(this.track.children[i].getAttribute('data-sequence') || -1);
+                        if (sequence === anchorSequence) {
+                            anchorIndex = i;
+                            break;
+                        }
+                    }
+                    
+                    if (anchorIndex >= 0) {
+                        const anchorPositionInTrack = anchorIndex * this.itemWidth;
+                        const desiredAnchorPositionInContainer = -scaledAbsolutePosition;
+                        this.currentOffset = desiredAnchorPositionInContainer - anchorPositionInTrack;
+                    } else {
+                        this.currentOffset = scaledAbsolutePosition;
+                    }
+                } else {
+                    // Non-infinite
+                    const totalWidth = this.originalItems.length * this.itemWidth;
+                    this.maxOffset = 0;
+                    this.minOffset = this.containerWidth - totalWidth;
+                    this.currentOffset = this.clampOffset(scaledAbsolutePosition);
+                    this.baseOffset = this.currentOffset;
                 }
             }
-            
-            if (anchorIndex >= 0) {
-                const anchorPositionInTrack = anchorIndex * this.itemWidth;
-                const desiredAnchorPositionInContainer = -scaledAbsolutePosition;
-                this.currentOffset = desiredAnchorPositionInContainer - anchorPositionInTrack;
-            } else {
-                this.currentOffset = scaledAbsolutePosition;
-            }
-        } else {
-            // Non-infinite
-            const totalWidth = this.originalItems.length * this.itemWidth;
-            this.maxOffset = 0;
-            this.minOffset = this.containerWidth - totalWidth;
-            this.currentOffset = this.clampOffset(scaledAbsolutePosition);
-            this.baseOffset = this.currentOffset;
         }
         
         // Tylko update transform - BEZ populateTrack()!
@@ -928,7 +1001,7 @@ class InfiniteSlider {
             // KLONOWANIE tylko gdy rzeczywiście trzeba
             const itemCountDifference = Math.abs(newVisibleItems - this.visibleItems);
             if (itemCountDifference > 2) {
-                console.log(`🔄 Heavy resize: repopulating track (${this.visibleItems} → ${newVisibleItems})`);
+                console.log(`🔥 Heavy resize: repopulating track (${this.visibleItems} → ${newVisibleItems})`);
                 
                 // Zapisz pozycję przed populateTrack
                 const anchorInfo = this.findBestAnchorElement();
@@ -1407,6 +1480,24 @@ class InfiniteSlider {
         this.isMomentumAnimating = false;
         this.velocity = 0;
     }
+
+    // // DEBUG METHOD FOR TESTING
+    // debugDimensions() {
+    //     const firstElement = this.originalItems[0];
+    //     const computedStyle = window.getComputedStyle(firstElement);
+        
+    //     return {
+    //         calculatedItemWidth: this.itemWidth,
+    //         actualBoundingWidth: firstElement.getBoundingClientRect().width,
+    //         offsetWidth: firstElement.offsetWidth,
+    //         styleWidth: this.styleConfig.width,
+    //         styleMaxWidth: this.styleConfig.maxWidth,
+    //         computedWidth: computedStyle.width,
+    //         computedMaxWidth: computedStyle.maxWidth,
+    //         containerWidth: this.containerWidth,
+    //         viewportWidth: window.innerWidth
+    //     };
+    // }
 
     // PUBLIC API METHODS
     nextSlide() {

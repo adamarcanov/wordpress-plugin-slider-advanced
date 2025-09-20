@@ -60,7 +60,7 @@ registerBlockType( metadata.name, {
 
     edit(props) {
         const { attributes, setAttributes, clientId } = props
-        const { sliderId, spacing, autoSlideshow, autoAnimation, isInfiniteLoop, enableWheelScroll, readingDirection } = attributes
+        const { sliderId, spacing, autoSlideshow, autoAnimation, isInfiniteLoop, enableWheelScroll, readingDirection, maxWidthVw } = attributes
         const { getBlocksByClientId } = select('core/block-editor')
         const { updateBlockAttributes } = dispatch('core/block-editor')
 
@@ -344,6 +344,49 @@ registerBlockType( metadata.name, {
                     </PanelBody>
 
                     <PanelBody title={ __( 'Slide Dimensions' ) }>
+                        {/* NOWA SEKCJA - MAX WIDTH */}
+                        <div style={{ paddingBottom: '15px' }}>
+                            <RangeControl
+                                label={ __( 'Max Width (% of viewport)' ) }
+                                value={ maxWidthVw || 100 }
+                                onChange={ maxWidthVw => {
+                                    setAttributes({ maxWidthVw });
+                                    
+                                    // Zaktualizuj style z max-width
+                                    const styleObj = JSON.parse(attributes.style);
+                                    if (maxWidthVw < 100) {
+                                        styleObj.maxWidth = `${maxWidthVw}vw`;
+                                    } else {
+                                        delete styleObj.maxWidth;
+                                    }
+                                    setAttributes({ style: JSON.stringify(styleObj) });
+                                }}
+                                min={ 30 }
+                                max={ 100 }
+                                step={ 5 }
+                                help={ __( 'Prevents slides from being wider than viewport on mobile' ) }
+                            />
+                            
+                            <div style={{ marginTop: '5px', fontSize: '12px', color: '#666' }}>
+                                { __( 'Current max-width:' ) } { (maxWidthVw || 100) < 100 ? `${maxWidthVw}vw` : __('None') }
+                            </div>
+                            
+                            <Button
+                                onClick={ () => {
+                                    setAttributes({ maxWidthVw: 100 });
+                                    const styleObj = JSON.parse(attributes.style);
+                                    delete styleObj.maxWidth;
+                                    setAttributes({ style: JSON.stringify(styleObj) });
+                                }}
+                                disabled={ (maxWidthVw || 100) === 100 }
+                                isSmall
+                                isDefault
+                                style={{ marginTop: '10px' }}
+                            >
+                                { __( 'Remove max-width limit' ) }
+                            </Button>
+                        </div>
+
                         <div style={{ paddingBottom: '15px' }}>
                             <CheckboxControl
                                 label={ __( 'Window Width' ) }
