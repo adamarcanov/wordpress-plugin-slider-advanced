@@ -152,13 +152,11 @@ class InfiniteSlider {
             if (this.styleConfig.width.includes('px')) {
                 const pxWidth = parseInt(this.styleConfig.width);
                 
-                // Sprawdź czy max-width ogranicza szerokość
-                if (this.styleConfig.maxWidth) {
-                    if (this.styleConfig.maxWidth.includes('vw')) {
-                        const vw = parseFloat(this.styleConfig.maxWidth);
-                        const maxWidthPx = (window.innerWidth * vw) / 100;
-                        return Math.min(pxWidth, maxWidthPx);
-                    }
+                // Sprawdź czy max-width ogranicza szerokość (tylko jeśli jest ustawione)
+                if (this.styleConfig.maxWidth && this.styleConfig.maxWidth.includes('vw')) {
+                    const vw = parseFloat(this.styleConfig.maxWidth);
+                    const maxWidthPx = (window.innerWidth * vw) / 100;
+                    return Math.min(pxWidth, maxWidthPx);
                 }
                 
                 return pxWidth;
@@ -166,7 +164,7 @@ class InfiniteSlider {
                 const vw = parseFloat(this.styleConfig.width);
                 let calculatedWidth = (window.innerWidth * vw) / 100;
                 
-                // Sprawdź max-width
+                // Sprawdź max-width (tylko jeśli jest ustawione)
                 if (this.styleConfig.maxWidth && this.styleConfig.maxWidth.includes('vw')) {
                     const maxVw = parseFloat(this.styleConfig.maxWidth);
                     const maxWidthPx = (window.innerWidth * maxVw) / 100;
@@ -1481,23 +1479,23 @@ class InfiniteSlider {
         this.velocity = 0;
     }
 
-    // // DEBUG METHOD FOR TESTING
-    // debugDimensions() {
-    //     const firstElement = this.originalItems[0];
-    //     const computedStyle = window.getComputedStyle(firstElement);
+    // DEBUG METHOD FOR TESTING
+    debugDimensions() {
+        const firstElement = this.originalItems[0];
+        const computedStyle = window.getComputedStyle(firstElement);
         
-    //     return {
-    //         calculatedItemWidth: this.itemWidth,
-    //         actualBoundingWidth: firstElement.getBoundingClientRect().width,
-    //         offsetWidth: firstElement.offsetWidth,
-    //         styleWidth: this.styleConfig.width,
-    //         styleMaxWidth: this.styleConfig.maxWidth,
-    //         computedWidth: computedStyle.width,
-    //         computedMaxWidth: computedStyle.maxWidth,
-    //         containerWidth: this.containerWidth,
-    //         viewportWidth: window.innerWidth
-    //     };
-    // }
+        return {
+            calculatedItemWidth: this.itemWidth,
+            actualBoundingWidth: firstElement.getBoundingClientRect().width,
+            offsetWidth: firstElement.offsetWidth,
+            styleWidth: this.styleConfig.width,
+            styleMaxWidth: this.styleConfig.maxWidth,
+            computedWidth: computedStyle.width,
+            computedMaxWidth: computedStyle.maxWidth,
+            containerWidth: this.containerWidth,
+            viewportWidth: window.innerWidth
+        };
+    }
 
     // PUBLIC API METHODS
     nextSlide() {
@@ -1566,25 +1564,6 @@ class InfiniteSlider {
     getReadingDirection() {
         return this.options.readingDirection;
     }
-
-    // Debug function to see current state
-    // debugState() {
-    //     return {
-    //         currentOffset: this.currentOffset,
-    //         baseOffset: this.baseOffset,
-    //         minOffset: this.minOffset,
-    //         maxOffset: this.maxOffset,
-    //         boundaryTolerance: Math.abs(this.itemWidth * 0.3),
-    //         itemWidth: this.itemWidth,
-    //         containerWidth: this.containerWidth,
-    //         distanceToEnd: this.currentOffset - this.minOffset,
-    //         distanceToStart: this.maxOffset - this.currentOffset,
-    //         slidesToEnd: (this.currentOffset - this.minOffset) / this.itemWidth,
-    //         slidesToStart: (this.maxOffset - this.currentOffset) / this.itemWidth,
-    //         totalSlides: this.originalItems.length,
-    //         isInfinite: this.options.infinite
-    //     };
-    // }
 }
 
 // Initialize all sliders on the page
@@ -1643,52 +1622,3 @@ sliders.forEach((slider, i) => {
         }
     }, 500);
 });
-
-// // API for external scripts
-// window.arcanovSliderAPI = {
-//     getSlider: (sliderId) => {
-//         return window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
-//     },
-    
-//     getAllSliders: () => {
-//         return window.arcanovSliders || {};
-//     },
-    
-//     getHoveredSlider: () => {
-//         if (!window.arcanovSliders) return null;
-        
-//         return Object.values(window.arcanovSliders).find(slider => slider.isHovered) || null;
-//     },
-
-//     // Configure wrap around animation for a specific slider
-//     setWrapAroundAnimation: (sliderId, duration = 500, easing = 'ease-out') => {
-//         const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
-//         if (slider) {
-//             slider.setWrapAroundAnimation(duration, easing);
-//         }
-//     },
-
-//     // Set reading direction for a specific slider
-//     setReadingDirection: (sliderId, direction) => {
-//         const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
-//         if (slider) {
-//             slider.setReadingDirection(direction);
-//         }
-//     },
-
-//     // Get reading direction for a specific slider
-//     getReadingDirection: (sliderId) => {
-//         const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
-//         return slider ? slider.getReadingDirection() : null;
-//     },
-
-//     debugSlider: (sliderId) => {
-//         const slider = window.arcanovSliders ? window.arcanovSliders[sliderId] : null;
-//         if (slider) {
-//             const state = slider.debugState();
-//             console.table(state);
-//             return state;
-//         }
-//         return null;
-//     }
-// };

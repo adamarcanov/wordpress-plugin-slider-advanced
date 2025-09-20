@@ -346,45 +346,61 @@ registerBlockType( metadata.name, {
                     <PanelBody title={ __( 'Slide Dimensions' ) }>
                         {/* NOWA SEKCJA - MAX WIDTH */}
                         <div style={{ paddingBottom: '15px' }}>
-                            <RangeControl
-                                label={ __( 'Max Width (% of viewport)' ) }
-                                value={ maxWidthVw || 100 }
-                                onChange={ maxWidthVw => {
-                                    setAttributes({ maxWidthVw });
-                                    
-                                    // Zaktualizuj style z max-width
-                                    const styleObj = JSON.parse(attributes.style);
-                                    if (maxWidthVw < 100) {
-                                        styleObj.maxWidth = `${maxWidthVw}vw`;
+                            <CheckboxControl
+                                label={ __( 'Enable Max Width Limit' ) }
+                                checked={ maxWidthVw !== null && maxWidthVw !== undefined }
+                                onChange={ enabled => {
+                                    if (enabled) {
+                                        setAttributes({ maxWidthVw: 90 });
+                                        const styleObj = JSON.parse(attributes.style);
+                                        styleObj.maxWidth = `90vw`;
+                                        setAttributes({ style: JSON.stringify(styleObj) });
                                     } else {
+                                        setAttributes({ maxWidthVw: null });
+                                        const styleObj = JSON.parse(attributes.style);
                                         delete styleObj.maxWidth;
+                                        setAttributes({ style: JSON.stringify(styleObj) });
                                     }
-                                    setAttributes({ style: JSON.stringify(styleObj) });
                                 }}
-                                min={ 30 }
-                                max={ 100 }
-                                step={ 5 }
                                 help={ __( 'Prevents slides from being wider than viewport on mobile' ) }
                             />
                             
-                            <div style={{ marginTop: '5px', fontSize: '12px', color: '#666' }}>
-                                { __( 'Current max-width:' ) } { (maxWidthVw || 100) < 100 ? `${maxWidthVw}vw` : __('None') }
-                            </div>
+                            { (maxWidthVw !== null && maxWidthVw !== undefined) && (
+                                <>
+                                    <RangeControl
+                                        label={ __( 'Max Width (% of viewport)' ) }
+                                        value={ maxWidthVw || 90 }
+                                        onChange={ maxWidthVw => {
+                                            setAttributes({ maxWidthVw });
+                                            
+                                            // Zaktualizuj style z max-width
+                                            const styleObj = JSON.parse(attributes.style);
+                                            styleObj.maxWidth = `${maxWidthVw}vw`;
+                                            setAttributes({ style: JSON.stringify(styleObj) });
+                                        }}
+                                        min={ 30 }
+                                        max={ 100 }
+                                        step={ 5 }
+                                    />
+                                    
+                                    <div style={{ marginTop: '5px', fontSize: '12px', color: '#666' }}>
+                                        { __( 'Current max-width:' ) } { maxWidthVw }vw
+                                    </div>
+                                </>
+                            )}
                             
-                            <Button
-                                onClick={ () => {
-                                    setAttributes({ maxWidthVw: 100 });
-                                    const styleObj = JSON.parse(attributes.style);
-                                    delete styleObj.maxWidth;
-                                    setAttributes({ style: JSON.stringify(styleObj) });
-                                }}
-                                disabled={ (maxWidthVw || 100) === 100 }
-                                isSmall
-                                isDefault
-                                style={{ marginTop: '10px' }}
-                            >
-                                { __( 'Remove max-width limit' ) }
-                            </Button>
+                            { (maxWidthVw === null || maxWidthVw === undefined) && (
+                                <div style={{ 
+                                    marginTop: '5px', 
+                                    padding: '8px', 
+                                    backgroundColor: '#f0f0f1', 
+                                    borderRadius: '4px',
+                                    fontSize: '12px',
+                                    color: '#666'
+                                }}>
+                                    { __( 'No max-width limit - slides can be any width' ) }
+                                </div>
+                            )}
                         </div>
 
                         <div style={{ paddingBottom: '15px' }}>

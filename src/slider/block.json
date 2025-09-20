@@ -45,6 +45,10 @@
 			"type": "string",
 			"default": "ltr"
 		},
+		"maxWidthVw": {
+			"type": "number",
+			"default": null
+		},
 		"autoSlideshow": {
 			"type": "object",
 			"default": {
