@@ -893,17 +893,17 @@ class InfiniteSlider {
         // IMMEDIATE corrections (throttled)
         this.handleResizeImmediate();
         
-        // HEAVY operations (debounced)
-        this.isResizing = true;
+        // // HEAVY operations (debounced)
+        // this.isResizing = true;
         
-        if (this.resizeTimeout) {
-            clearTimeout(this.resizeTimeout);
-        }
+        // if (this.resizeTimeout) {
+        //     clearTimeout(this.resizeTimeout);
+        // }
         
-        this.resizeTimeout = setTimeout(() => {
-            this.handleResizeHeavy();
-            this.isResizing = false;
-        }, this.resizeDebounceTime);
+        // this.resizeTimeout = setTimeout(() => {
+        //     this.handleResizeHeavy();
+        //     this.isResizing = false;
+        // }, this.resizeDebounceTime);
     }
 
     handleResizeImmediate() {
