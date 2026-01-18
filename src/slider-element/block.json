@@ -6,9 +6,16 @@
 	"title": "Arcanov Slider Element",
 	"category": "widgets",
 	"description": "",
+	"parent": ["arcanov/slider"],
+	"usesContext": ["style", "queryId", "query"],
+	"providesContext": {
+		"postId": "postId",
+		"postType": "postType"
+	},
 	"supports": {
 		"html": false
 	},
+	"render": "file:./render.php",
 	"textdomain": "arcanov-slider-element",
 	
 	"editorScript": "file:./index.js"
