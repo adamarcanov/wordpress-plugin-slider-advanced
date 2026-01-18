@@ -16,16 +16,25 @@ registerBlockType( metadata.name, {
         }
     },
     
-    parent: [ 'arcanov/slider' ],
+    // parent: [ 'arcanov/slider' ],
 
     usesContext: ['style'],
     
     edit(props) {
         const { attributes, setAttributes, context } = props
+        
+        // console.log('Slider Element Context Style:', context.style);
+        // console.log('Attributes Style:', attributes.style);
 
+        const contextStyle = JSON.parse( context.style );
         const style = JSON.parse( attributes.style )
 
-        const blockProps = useBlockProps({ 
+        const areStylesEqual = Object.keys(contextStyle).every(key => contextStyle[key] === style[key]);
+        // console.log('Are contextStyle and style equal:', areStylesEqual);
+
+        if ( !areStylesEqual ) setAttributes({ style: context.style });
+
+        const blockProps = useBlockProps({
             className: 'arcanov-slider__admin__slide', 
             style 
         });

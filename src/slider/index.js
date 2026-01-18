@@ -108,7 +108,7 @@ registerBlockType( metadata.name, {
 
         const blockProps = useBlockProps();
         const innerBlocksProps = useInnerBlocksProps({}, {
-            allowedBlocks: [ 'arcanov/slider-element' ],
+            // allowedBlocks: [ 'arcanov/slider-element' ],
             renderAppender: () => null // Usuwamy appender z głównego kontenera
         });
 
