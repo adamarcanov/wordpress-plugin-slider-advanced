@@ -9,10 +9,19 @@
   "parent": [
     "arcanov/slider"
   ],
+  "attributes": {
+    "style": {
+      "type": "string",
+      "default": "{}"
+    }
+  },
   "usesContext": [
     "style",
     "queryId",
-    "query"
+    "query",
+    "displayLayout",
+    "templateSlug",
+    "previewPostType"
   ],
   "supports": {
     "html": false

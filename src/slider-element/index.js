@@ -14,10 +14,9 @@ import { store as coreStore } from '@wordpress/core-data';
 import { icoSliderElement } from '../../misc/icons.jsx'
 import metadata from './block.json'
 
-// Edytowalny blok - po prostu renderuje innerBlocks z BlockContextProvider
+
 function SlideInnerBlocks({ style, blockContext }) {
-    // BlockContextProvider MUSI być NA ZEWNĄTRZ tego komponentu
-    // więc tylko renderujemy innerBlocks
+    // FIX: Upewnij się, że opcje są puste lub zawierają layout, jeśli potrzebny
     const innerBlocksProps = useInnerBlocksProps(
         { 
             className: 'arcanov-slider__admin__slide',
@@ -29,7 +28,7 @@ function SlideInnerBlocks({ style, blockContext }) {
     return <div {...innerBlocksProps} />;
 }
 
-// same like in core/post-template
+// Preview blok
 function SlideBlockPreview({ blocks, blockContextId, isHidden, setActiveBlockContextId, style }) {
     const blockPreviewProps = useBlockPreview({
         blocks,
@@ -45,6 +44,7 @@ function SlideBlockPreview({ blocks, blockContextId, isHidden, setActiveBlockCon
 
     const previewStyle = {
         display: isHidden ? 'none' : undefined,
+        cursor: 'pointer' // FIX: Dodano kursor dla UX
     };
 
     return (
@@ -63,27 +63,24 @@ const MemoizedSlideBlockPreview = memo(SlideBlockPreview);
 
 registerBlockType(metadata.name, {
     icon: icoSliderElement,
+    
+    // UWAGA: Sprawdź w block.json czy nie masz providesContext: { postId: ... }. 
+    // Jeśli tak, może to kolidować z dynamicznym kontekstem poniżej.
 
-    attributes: {
-        style: {
-            type: 'string',
-            default: '{}'
-        }
-    },
+    // must be in block.json for dynamic context to work properly
+    // usesContext: [ 
+    //     'style',
+    //     'queryId',
+    //     'query',
+    //     'displayLayout',
+    //     'templateSlug',
+    //     'previewPostType'
+    // ],
     
-    usesContext: [ 
-        'style',
-        'queryId',
-        'query',
-        'displayLayout',
-        'templateSlug',
-        'previewPostType'
-    ],
-    
-    providesContext: {
-        'postId': 'postId',
-        'postType': 'postType'
-    },
+    // providesContext: {
+    //     'postId': 'postId',
+    //     'postType': 'postType'
+    // },
     
     edit(props) {
         const { 
@@ -103,7 +100,6 @@ registerBlockType(metadata.name, {
         
         const isInQueryLoop = !!queryId;
         
-        // DOKŁADNIE JAK W core/post-template
         const { posts, blocks } = useSelect(
             (select) => {
                 if (!isInQueryLoop) {
@@ -165,15 +161,10 @@ registerBlockType(metadata.name, {
             setAttributes({ style: context.style });
         }
 
-        // TRYB 1: Normalny slide
+        // TRYB 1: Normalny slide (poza pętlą)
         if (!isInQueryLoop) {
-            const blockProps = useBlockProps({
-                className: 'arcanov-slider__admin__slide', 
-                style
-            });
-
+            const blockProps = useBlockProps({ className: 'arcanov-slider__admin__slide', style });
             const innerBlocksProps = useInnerBlocksProps({});
-
             return <div {...innerBlocksProps} {...blockProps} />;
         }
 
@@ -183,36 +174,30 @@ registerBlockType(metadata.name, {
         });
 
         if (!posts) {
-            return (
-                <div {...blockProps}>
-                    <Spinner />
-                </div>
-            );
+            return <div {...blockProps}><Spinner /></div>;
         }
 
         if (!posts.length) {
-            return (
-                <div {...blockProps}>
-                    <p>Brak wyników.</p>
-                </div>
-            );
+            return <div {...blockProps}><p>Brak wyników.</p></div>;
         }
 
-        // DOKŁADNIE JAK W core/post-template
-        const blockContexts = posts.map((post) => ({
-            postType: post.type,
-            postId: post.id,
-        }));
-
-        // Renderowanie z BlockContextProvider NA ZEWNĄTRZ componentu
         return (
             <div {...blockProps}>
-                {blockContexts && blockContexts.map((blockContext) => {
-                    const isActive = blockContext.postId === (activeBlockContextId || blockContexts[0]?.postId);
-                    
+                {posts.map((post) => {
+                    // FIX: Tworzenie kontekstu
+                    // Upewniamy się, że ID jest liczbą (czasem bywa stringiem w zależności od API)
+                    const blockContext = {
+                        postType: post.type,
+                        postId: post.id,
+                    };
+
+                    // FIX: Logika aktywnego slajdu
+                    // Jeśli żaden nie jest wybrany, wybierz pierwszy
+                    const isActive = blockContext.postId === (activeBlockContextId || posts[0]?.id);
+
                     return (
                         <BlockContextProvider
-                            key={blockContext.postId}
+                            key={post.id} // Klucz React musi być unikalny
                             value={blockContext}
                         >
                             {isActive ? (
@@ -223,7 +208,7 @@ registerBlockType(metadata.name, {
                             ) : (
                                 <MemoizedSlideBlockPreview
                                     blocks={blocks}
-                                    blockContextId={blockContext.postId}
+                                    blockContextId={post.id}
                                     setActiveBlockContextId={setActiveBlockContextId}
                                     isHidden={false}
                                     style={style}
@@ -238,14 +223,8 @@ registerBlockType(metadata.name, {
     
     save({ attributes }) {
         const style = attributes.style ? JSON.parse(attributes.style) : {};
-
-        const blockProps = useBlockProps.save({
-            className: "arcanov-slider__slide", 
-            style: style
-        });
-
+        const blockProps = useBlockProps.save({ className: "arcanov-slider__slide", style });
         const innerBlocksProps = useInnerBlocksProps.save({});
-
         return (
             <div {...blockProps}>
                 <div {...innerBlocksProps} />

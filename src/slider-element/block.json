@@ -7,7 +7,20 @@
 	"category": "widgets",
 	"description": "",
 	"parent": ["arcanov/slider"],
-	"usesContext": ["style", "queryId", "query"],
+	"attributes": {
+        "style": {
+            "type": "string",
+            "default": "{}"
+        }
+    },
+	"usesContext": [ 
+        "style",
+        "queryId",
+        "query",
+        "displayLayout",
+        "templateSlug",
+        "previewPostType"
+    ],
 	"supports": {
 		"html": false
 	},
