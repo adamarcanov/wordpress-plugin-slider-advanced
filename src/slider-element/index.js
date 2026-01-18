@@ -44,7 +44,8 @@ function SlideBlockPreview({ blocks, blockContextId, isHidden, setActiveBlockCon
 
     const previewStyle = {
         display: isHidden ? 'none' : undefined,
-        cursor: 'pointer' // FIX: Dodano kursor dla UX
+        cursor: 'pointer',
+        ...style
     };
 
     return (
