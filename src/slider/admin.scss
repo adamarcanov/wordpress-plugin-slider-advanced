@@ -9,7 +9,8 @@
     .arcanov-slider__admin__row {
         opacity: 1;
 
-        .wp-block-arcanov-slider-element {
+        // .wp-block-arcanov-slider-element {
+        .arcanov-slider__admin__slide {
             display: inline-block;
             vertical-align: top;
             flex-shrink: 0; // prevent shrinking
