@@ -1,31 +1,42 @@
-// index.js
 import { registerBlockType } from '@wordpress/blocks';
 import { 
     useBlockProps, 
     useInnerBlocksProps,
     BlockContextProvider,
-    __experimentalUseBlockPreview as useBlockPreview
+    __experimentalUseBlockPreview as useBlockPreview,
+    store as blockEditorStore
 } from '@wordpress/block-editor';
 import { useSelect } from '@wordpress/data';
 import { useState, memo } from '@wordpress/element';
 import { Spinner } from '@wordpress/components';
 import { store as coreStore } from '@wordpress/core-data';
-import { store as blockEditorStore } from '@wordpress/block-editor';
 
 import { icoSliderElement } from '../../misc/icons.jsx'
 import metadata from './block.json'
 
-// Edytowalny szablon dla aktywnego posta
-function SlideInnerBlocks({ style }) {
-    const innerBlocksProps = useInnerBlocksProps({}, {});
-    return <div className="arcanov-slider__admin__slide" style={style} {...innerBlocksProps} />;
+// Edytowalny blok - po prostu renderuje innerBlocks z BlockContextProvider
+function SlideInnerBlocks({ style, blockContext }) {
+    // BlockContextProvider MUSI być NA ZEWNĄTRZ tego komponentu
+    // więc tylko renderujemy innerBlocks
+    const innerBlocksProps = useInnerBlocksProps(
+        { 
+            className: 'arcanov-slider__admin__slide',
+            style: style
+        },
+        {}
+    );
+    
+    return <div {...innerBlocksProps} />;
 }
 
-// Preview dla nieaktywnych postów
-function SlideBlockPreview({ blocks, blockContextId, style, isHidden, setActiveBlockContextId }) {
+// same like in core/post-template
+function SlideBlockPreview({ blocks, blockContextId, isHidden, setActiveBlockContextId, style }) {
     const blockPreviewProps = useBlockPreview({
         blocks,
-        props: {}
+        props: {
+            className: 'wp-block-post arcanov-slider__admin__slide',
+            style: style
+        },
     });
 
     const handleOnClick = () => {
@@ -34,13 +45,11 @@ function SlideBlockPreview({ blocks, blockContextId, style, isHidden, setActiveB
 
     const previewStyle = {
         display: isHidden ? 'none' : undefined,
-        ...style
     };
 
     return (
         <div
             {...blockPreviewProps}
-            className="arcanov-slider__admin__slide"
             tabIndex={0}
             role="button"
             onClick={handleOnClick}
@@ -52,7 +61,7 @@ function SlideBlockPreview({ blocks, blockContextId, style, isHidden, setActiveB
 
 const MemoizedSlideBlockPreview = memo(SlideBlockPreview);
 
-registerBlockType( metadata.name, {
+registerBlockType(metadata.name, {
     icon: icoSliderElement,
 
     attributes: {
@@ -94,7 +103,7 @@ registerBlockType( metadata.name, {
         
         const isInQueryLoop = !!queryId;
         
-        // Pobieramy posty i bloki - DOKŁADNIE JAK W POST-TEMPLATE
+        // DOKŁADNIE JAK W core/post-template
         const { posts, blocks } = useSelect(
             (select) => {
                 if (!isInQueryLoop) {
@@ -127,24 +136,12 @@ registerBlockType( metadata.name, {
                     orderby: orderBy,
                 };
                 
-                if (perPage) {
-                    queryArgs.per_page = perPage;
-                }
-                if (author) {
-                    queryArgs.author = author;
-                }
-                if (search) {
-                    queryArgs.search = search;
-                }
-                if (exclude?.length) {
-                    queryArgs.exclude = exclude;
-                }
-                if (parents?.length) {
-                    queryArgs.parent = parents;
-                }
-                if (format?.length) {
-                    queryArgs.format = format;
-                }
+                if (perPage) queryArgs.per_page = perPage;
+                if (author) queryArgs.author = author;
+                if (search) queryArgs.search = search;
+                if (exclude?.length) queryArgs.exclude = exclude;
+                if (parents?.length) queryArgs.parent = parents;
+                if (format?.length) queryArgs.format = format;
                 
                 const usedPostType = previewPostType || postType || 'post';
                 
@@ -168,7 +165,7 @@ registerBlockType( metadata.name, {
             setAttributes({ style: context.style });
         }
 
-        // TRYB 1: Normalny slide (bez Query Loop)
+        // TRYB 1: Normalny slide
         if (!isInQueryLoop) {
             const blockProps = useBlockProps({
                 className: 'arcanov-slider__admin__slide', 
@@ -177,12 +174,10 @@ registerBlockType( metadata.name, {
 
             const innerBlocksProps = useInnerBlocksProps({});
 
-            return (
-                <div {...innerBlocksProps} {...blockProps} />
-            );
+            return <div {...innerBlocksProps} {...blockProps} />;
         }
 
-        // TRYB 2: Post Template mode
+        // TRYB 2: Post Template
         const blockProps = useBlockProps({
             className: 'arcanov-slider__admin__slides-wrapper'
         });
@@ -203,35 +198,40 @@ registerBlockType( metadata.name, {
             );
         }
 
-        // Tworzymy konteksty dla każdego posta
+        // DOKŁADNIE JAK W core/post-template
         const blockContexts = posts.map((post) => ({
             postType: post.type,
             postId: post.id,
         }));
 
-        // NAJPROSTSZE - wszystkie posty jako preview
+        // Renderowanie z BlockContextProvider NA ZEWNĄTRZ componentu
         return (
             <div {...blockProps}>
-                {/* Ukryty edytowalny szablon */}
-                <div style={{ display: 'none' }}>
-                    <SlideInnerBlocks style={style} />
-                </div>
-                
-                {/* Wszystkie posty jako preview */}
-                {blockContexts && blockContexts.map((blockContext) => (
-                    <BlockContextProvider
-                        key={blockContext.postId}
-                        value={blockContext}
-                    >
-                        <MemoizedSlideBlockPreview
-                            blocks={blocks}
-                            blockContextId={blockContext.postId}
-                            style={style}
-                            setActiveBlockContextId={setActiveBlockContextId}
-                            isHidden={false}
-                        />
-                    </BlockContextProvider>
-                ))}
+                {blockContexts && blockContexts.map((blockContext) => {
+                    const isActive = blockContext.postId === (activeBlockContextId || blockContexts[0]?.postId);
+                    
+                    return (
+                        <BlockContextProvider
+                            key={blockContext.postId}
+                            value={blockContext}
+                        >
+                            {isActive ? (
+                                <SlideInnerBlocks 
+                                    style={style}
+                                    blockContext={blockContext}
+                                />
+                            ) : (
+                                <MemoizedSlideBlockPreview
+                                    blocks={blocks}
+                                    blockContextId={blockContext.postId}
+                                    setActiveBlockContextId={setActiveBlockContextId}
+                                    isHidden={false}
+                                    style={style}
+                                />
+                            )}
+                        </BlockContextProvider>
+                    );
+                })}
             </div>
         );
     },
@@ -250,6 +250,6 @@ registerBlockType( metadata.name, {
             <div {...blockProps}>
                 <div {...innerBlocksProps} />
             </div>
-        )
+        );
     }
 })

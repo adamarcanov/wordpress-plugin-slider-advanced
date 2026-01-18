@@ -14,10 +14,6 @@
     "queryId",
     "query"
   ],
-  "providesContext": {
-    "postId": "postId",
-    "postType": "postType"
-  },
   "supports": {
     "html": false
   },
