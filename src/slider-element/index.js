@@ -19,12 +19,11 @@ registerBlockType( metadata.name, {
     },
     
     usesContext: [ 
-        'style',           // own context
-        'queryId',         // from Query Loop
-        'query'            // from Query Loop
+        'style',
+        'queryId',
+        'query'
     ],
     
-    // conveying postId and postType to children
     providesContext: {
         'postId': 'postId',
         'postType': 'postType'
@@ -34,24 +33,23 @@ registerBlockType( metadata.name, {
         const { attributes, setAttributes, context, clientId } = props;
         const { query, queryId } = context;
         
-        // check if we are in Query Loop
         const isInQueryLoop = !!queryId;
         
-        // if we are in Query Loop, fetch posts
-        const { posts, blocks } = useSelect(
+        const { posts, innerBlocks } = useSelect(
             ( select ) => {
                 if (!isInQueryLoop) {
-                    return { posts: null, blocks: select('core/block-editor').getBlocks(clientId) };
+                    return { posts: null, innerBlocks: [] };
                 }
                 
                 const { getEntityRecords } = select('core');
                 const { getBlocks } = select('core/block-editor');
                 
                 const queryArgs = {
-                    per_page: query?.perPage || 3,
+                    per_page: query?.perPage || 10,
                     offset: query?.offset || 0,
                     order: query?.order || 'desc',
                     orderby: query?.orderBy || 'date',
+                    _embed: 'wp:featuredmedia',
                     ...query
                 };
 
@@ -59,12 +57,13 @@ registerBlockType( metadata.name, {
                 
                 return {
                     posts: getEntityRecords('postType', postType, queryArgs),
-                    blocks: getBlocks(clientId)
+                    innerBlocks: getBlocks(clientId)
                 };
             },
             [ query, queryId, isInQueryLoop, clientId ]
         );
 
+        // Logika stylów
         const contextStyle = context.style ? JSON.parse( context.style ) : {};
         const style = attributes.style ? JSON.parse( attributes.style ) : {};
         const areStylesEqual = Object.keys(contextStyle).every(key => contextStyle[key] === style[key]);
@@ -73,7 +72,7 @@ registerBlockType( metadata.name, {
             setAttributes({ style: context.style });
         }
 
-        // Normal slide (no Query Loop)
+        // TRYB 1: Normalny slide (bez Query Loop)
         if (!isInQueryLoop) {
             const blockProps = useBlockProps({
                 className: 'arcanov-slider__admin__slide', 
@@ -87,17 +86,19 @@ registerBlockType( metadata.name, {
             );
         }
 
-        // Post Template mode (in Query Loop)
+        // TRYB 2: Post Template mode
         const blockProps = useBlockProps({
             className: 'arcanov-slider__admin__slides-wrapper'
         });
 
         const innerBlocksProps = useInnerBlocksProps(
-            { className: 'arcanov-slider__admin__template' },
+            { 
+                className: 'arcanov-slider__admin__template',
+                style: { display: 'none' }
+            },
             {}
         );
 
-        // Loading
         if (!posts) {
             return (
                 <div { ...blockProps }>
@@ -106,8 +107,7 @@ registerBlockType( metadata.name, {
             );
         }
 
-        // Placeholder
-        if (!blocks?.length) {
+        if (!innerBlocks?.length) {
             return (
                 <div { ...blockProps }>
                     <div style={{
@@ -124,40 +124,86 @@ registerBlockType( metadata.name, {
             );
         }
 
+        // Renderujemy podgląd
         return (
             <div { ...blockProps }>
-                { posts.map((post) => (
-                    <BlockContextProvider
-                        key={post.id}
-                        value={{
-                            postId: post.id,
-                            postType: post.type,
-                        }}
-                    >
-                        <div 
-                            className="arcanov-slider__admin__slide"
-                            style={style}
-                            data-post-id={post.id}
+                {/* Template do edycji */}
+                <div style={{
+                    padding: '10px',
+                    background: '#fff3cd',
+                    border: '2px dashed #856404',
+                    marginBottom: '15px'
+                }}>
+                    <div style={{fontSize: '11px', fontWeight: 'bold', marginBottom: '8px', color: '#856404'}}>
+                        ✏️ EDYTOR SZABLONU
+                    </div>
+                    <div { ...innerBlocksProps } />
+                </div>
+                
+                <div style={{
+                    padding: '10px',
+                    background: '#d1ecf1',
+                    border: '1px solid #bee5eb',
+                    marginBottom: '10px',
+                    fontSize: '11px',
+                    textAlign: 'center',
+                    color: '#0c5460'
+                }}>
+                    <strong>👇 PODGLĄD ({posts.length} produktów)</strong>
+                </div>
+                
+                {/* Renderujemy każdy post */}
+                { posts.map((post) => {
+                    const BlockEdit = wp.blockEditor.BlockEdit;
+                    
+                    return (
+                        <BlockContextProvider
+                            key={post.id}
+                            value={{
+                                postId: post.id,
+                                postType: post.type,
+                            }}
                         >
-                            <div style={{
-                                fontSize: '9px',
-                                opacity: 0.5,
-                                padding: '4px 8px',
-                                background: '#2271b1',
-                                color: 'white',
-                                marginBottom: '8px'
-                            }}>
-                                Post #{post.id}: {post.title?.rendered || 'Untitled'}
+                            <div 
+                                className="arcanov-slider__admin__slide"
+                                style={{
+                                    ...style,
+                                    marginBottom: '15px',
+                                    border: '1px solid #e0e0e0',
+                                    padding: '10px'
+                                }}
+                                data-post-id={post.id}
+                            >
+                                <div style={{
+                                    fontSize: '9px',
+                                    opacity: 0.6,
+                                    padding: '4px 8px',
+                                    background: '#2271b1',
+                                    color: 'white',
+                                    marginBottom: '8px'
+                                }}>
+                                    Post #{post.id}: {post.title?.rendered || 'Untitled'}
+                                </div>
+                                
+                                {/* Renderujemy każdy inner block z kontekstem */}
+                                { innerBlocks.map((block) => (
+                                    <BlockEdit
+                                        key={block.clientId}
+                                        name={block.name}
+                                        isSelected={false}
+                                        attributes={block.attributes}
+                                        setAttributes={() => {}}
+                                        clientId={block.clientId}
+                                        context={{
+                                            postId: post.id,
+                                            postType: post.type,
+                                        }}
+                                    />
+                                ))}
                             </div>
-                            {/* Renderujemy inner blocks z kontekstem tego posta */}
-                            { blocks.map((block) => (
-                                <wp.element.RawHTML key={block.clientId}>
-                                    {wp.blocks.serialize([block])}
-                                </wp.element.RawHTML>
-                            ))}
-                        </div>
-                    </BlockContextProvider>
-                ))}
+                        </BlockContextProvider>
+                    );
+                })}
             </div>
         );
     },
