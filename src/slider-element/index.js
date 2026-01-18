@@ -35,14 +35,14 @@ registerBlockType( metadata.name, {
         
         const isInQueryLoop = !!queryId;
         
-        const { posts, innerBlocks } = useSelect(
+        const { posts, innerBlocks, blocksByClientId } = useSelect(
             ( select ) => {
                 if (!isInQueryLoop) {
-                    return { posts: null, innerBlocks: [] };
+                    return { posts: null, innerBlocks: [], blocksByClientId: {} };
                 }
                 
                 const { getEntityRecords } = select('core');
-                const { getBlocks } = select('core/block-editor');
+                const { getBlocks, getBlock } = select('core/block-editor');
                 
                 const queryArgs = {
                     per_page: query?.perPage || 10,
@@ -54,14 +54,21 @@ registerBlockType( metadata.name, {
                 };
 
                 const postType = query?.postType || 'post';
+                const blocks = getBlocks(clientId);
                 
                 return {
                     posts: getEntityRecords('postType', postType, queryArgs),
-                    innerBlocks: getBlocks(clientId)
+                    innerBlocks: blocks,
+                    blocksByClientId: blocks.reduce((acc, block) => {
+                        acc[block.clientId] = getBlock(block.clientId);
+                        return acc;
+                    }, {})
                 };
             },
             [ query, queryId, isInQueryLoop, clientId ]
         );
+
+        const { selectBlock } = wp.data.useDispatch('core/block-editor');
 
         // Logika stylów
         const contextStyle = context.style ? JSON.parse( context.style ) : {};
@@ -152,7 +159,7 @@ registerBlockType( metadata.name, {
                     <strong>👇 PODGLĄD ({posts.length} produktów)</strong>
                 </div>
                 
-                {/* Renderujemy każdy post */}
+                {/* Renderujemy każdy post z AKTUALNYMI atrybutami i selekcją */}
                 { posts.map((post) => {
                     const BlockEdit = wp.blockEditor.BlockEdit;
                     
@@ -170,7 +177,8 @@ registerBlockType( metadata.name, {
                                     ...style,
                                     marginBottom: '15px',
                                     border: '1px solid #e0e0e0',
-                                    padding: '10px'
+                                    padding: '10px',
+                                    cursor: 'pointer'
                                 }}
                                 data-post-id={post.id}
                             >
@@ -185,21 +193,34 @@ registerBlockType( metadata.name, {
                                     Post #{post.id}: {post.title?.rendered || 'Untitled'}
                                 </div>
                                 
-                                {/* Renderujemy każdy inner block z kontekstem */}
-                                { innerBlocks.map((block) => (
-                                    <BlockEdit
-                                        key={block.clientId}
-                                        name={block.name}
-                                        isSelected={false}
-                                        attributes={block.attributes}
-                                        setAttributes={() => {}}
-                                        clientId={block.clientId}
-                                        context={{
-                                            postId: post.id,
-                                            postType: post.type,
-                                        }}
-                                    />
-                                ))}
+                                {/* Renderujemy z AKTUALNYMI atrybutami i handlerem kliknięcia */}
+                                { innerBlocks.map((block) => {
+                                    const currentBlock = blocksByClientId[block.clientId];
+                                    if (!currentBlock) return null;
+                                    
+                                    return (
+                                        <div
+                                            key={`${post.id}-${block.clientId}`}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                selectBlock(block.clientId);
+                                            }}
+                                            style={{ position: 'relative' }}
+                                        >
+                                            <BlockEdit
+                                                name={currentBlock.name}
+                                                isSelected={false}
+                                                attributes={currentBlock.attributes}
+                                                setAttributes={() => {}}
+                                                clientId={block.clientId}
+                                                context={{
+                                                    postId: post.id,
+                                                    postType: post.type,
+                                                }}
+                                            />
+                                        </div>
+                                    );
+                                })}
                             </div>
                         </BlockContextProvider>
                     );
