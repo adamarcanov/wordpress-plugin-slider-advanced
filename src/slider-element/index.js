@@ -1,12 +1,56 @@
 // index.js
 import { registerBlockType } from '@wordpress/blocks';
-import { useBlockProps, useInnerBlocksProps, BlockContextProvider } from '@wordpress/block-editor';
+import { 
+    useBlockProps, 
+    useInnerBlocksProps,
+    BlockContextProvider,
+    __experimentalUseBlockPreview as useBlockPreview
+} from '@wordpress/block-editor';
 import { useSelect } from '@wordpress/data';
-import { __ } from '@wordpress/i18n';
+import { useState, memo } from '@wordpress/element';
 import { Spinner } from '@wordpress/components';
+import { store as coreStore } from '@wordpress/core-data';
+import { store as blockEditorStore } from '@wordpress/block-editor';
 
 import { icoSliderElement } from '../../misc/icons.jsx'
 import metadata from './block.json'
+
+// Edytowalny szablon dla aktywnego posta
+function SlideInnerBlocks({ style }) {
+    const innerBlocksProps = useInnerBlocksProps({}, {});
+    return <div className="arcanov-slider__admin__slide" style={style} {...innerBlocksProps} />;
+}
+
+// Preview dla nieaktywnych postów
+function SlideBlockPreview({ blocks, blockContextId, style, isHidden, setActiveBlockContextId }) {
+    const blockPreviewProps = useBlockPreview({
+        blocks,
+        props: {}
+    });
+
+    const handleOnClick = () => {
+        setActiveBlockContextId(blockContextId);
+    };
+
+    const previewStyle = {
+        display: isHidden ? 'none' : undefined,
+        ...style
+    };
+
+    return (
+        <div
+            {...blockPreviewProps}
+            className="arcanov-slider__admin__slide"
+            tabIndex={0}
+            role="button"
+            onClick={handleOnClick}
+            onKeyPress={handleOnClick}
+            style={previewStyle}
+        />
+    );
+}
+
+const MemoizedSlideBlockPreview = memo(SlideBlockPreview);
 
 registerBlockType( metadata.name, {
     icon: icoSliderElement,
@@ -21,7 +65,10 @@ registerBlockType( metadata.name, {
     usesContext: [ 
         'style',
         'queryId',
-        'query'
+        'query',
+        'displayLayout',
+        'templateSlug',
+        'previewPostType'
     ],
     
     providesContext: {
@@ -30,52 +77,94 @@ registerBlockType( metadata.name, {
     },
     
     edit(props) {
-        const { attributes, setAttributes, context, clientId } = props;
-        const { query, queryId } = context;
+        const { 
+            attributes, 
+            setAttributes, 
+            context,
+            clientId 
+        } = props;
+        
+        const { 
+            query = {},
+            queryId,
+            previewPostType
+        } = context;
+        
+        const [activeBlockContextId, setActiveBlockContextId] = useState();
         
         const isInQueryLoop = !!queryId;
         
-        const { posts, innerBlocks, blocksByClientId } = useSelect(
-            ( select ) => {
+        // Pobieramy posty i bloki - DOKŁADNIE JAK W POST-TEMPLATE
+        const { posts, blocks } = useSelect(
+            (select) => {
                 if (!isInQueryLoop) {
-                    return { posts: null, innerBlocks: [], blocksByClientId: {} };
+                    return { posts: null, blocks: [] };
                 }
                 
-                const { getEntityRecords } = select('core');
-                const { getBlocks, getBlock } = select('core/block-editor');
+                const { getEntityRecords } = select(coreStore);
+                const { getBlocks } = select(blockEditorStore);
+                
+                const {
+                    perPage,
+                    offset = 0,
+                    postType,
+                    order,
+                    orderBy,
+                    author,
+                    search,
+                    exclude,
+                    sticky,
+                    inherit,
+                    taxQuery,
+                    parents,
+                    format,
+                    ...restQueryArgs
+                } = query;
                 
                 const queryArgs = {
-                    per_page: query?.perPage || 10,
-                    offset: query?.offset || 0,
-                    order: query?.order || 'desc',
-                    orderby: query?.orderBy || 'date',
-                    _embed: 'wp:featuredmedia',
-                    ...query
+                    offset: offset || 0,
+                    order,
+                    orderby: orderBy,
                 };
-
-                const postType = query?.postType || 'post';
-                const blocks = getBlocks(clientId);
+                
+                if (perPage) {
+                    queryArgs.per_page = perPage;
+                }
+                if (author) {
+                    queryArgs.author = author;
+                }
+                if (search) {
+                    queryArgs.search = search;
+                }
+                if (exclude?.length) {
+                    queryArgs.exclude = exclude;
+                }
+                if (parents?.length) {
+                    queryArgs.parent = parents;
+                }
+                if (format?.length) {
+                    queryArgs.format = format;
+                }
+                
+                const usedPostType = previewPostType || postType || 'post';
                 
                 return {
-                    posts: getEntityRecords('postType', postType, queryArgs),
-                    innerBlocks: blocks,
-                    blocksByClientId: blocks.reduce((acc, block) => {
-                        acc[block.clientId] = getBlock(block.clientId);
-                        return acc;
-                    }, {})
+                    posts: getEntityRecords('postType', usedPostType, {
+                        ...queryArgs,
+                        ...restQueryArgs,
+                    }),
+                    blocks: getBlocks(clientId),
                 };
             },
-            [ query, queryId, isInQueryLoop, clientId ]
+            [query, queryId, isInQueryLoop, clientId, previewPostType]
         );
 
-        const { selectBlock } = wp.data.useDispatch('core/block-editor');
-
         // Logika stylów
-        const contextStyle = context.style ? JSON.parse( context.style ) : {};
-        const style = attributes.style ? JSON.parse( attributes.style ) : {};
+        const contextStyle = context.style ? JSON.parse(context.style) : {};
+        const style = attributes.style ? JSON.parse(attributes.style) : {};
         const areStylesEqual = Object.keys(contextStyle).every(key => contextStyle[key] === style[key]);
 
-        if ( context.style && !areStylesEqual ) {
+        if (context.style && !areStylesEqual) {
             setAttributes({ style: context.style });
         }
 
@@ -89,7 +178,7 @@ registerBlockType( metadata.name, {
             const innerBlocksProps = useInnerBlocksProps({});
 
             return (
-                <div { ...innerBlocksProps } { ...blockProps } />
+                <div {...innerBlocksProps} {...blockProps} />
             );
         }
 
@@ -98,139 +187,57 @@ registerBlockType( metadata.name, {
             className: 'arcanov-slider__admin__slides-wrapper'
         });
 
-        const innerBlocksProps = useInnerBlocksProps(
-            { 
-                className: 'arcanov-slider__admin__template',
-                style: { display: 'none' }
-            },
-            {}
-        );
-
         if (!posts) {
             return (
-                <div { ...blockProps }>
+                <div {...blockProps}>
                     <Spinner />
                 </div>
             );
         }
 
-        if (!innerBlocks?.length) {
+        if (!posts.length) {
             return (
-                <div { ...blockProps }>
-                    <div style={{
-                        padding: '20px',
-                        background: '#f0f0f0',
-                        border: '2px dashed #ccc',
-                        textAlign: 'center'
-                    }}>
-                        <strong>🔄 Query Loop Mode</strong><br/>
-                        <small>Wykryto {posts.length} postów - dodaj bloki aby je wyświetlić</small>
-                    </div>
-                    <div { ...innerBlocksProps } />
+                <div {...blockProps}>
+                    <p>Brak wyników.</p>
                 </div>
             );
         }
 
-        // Renderujemy podgląd
+        // Tworzymy konteksty dla każdego posta
+        const blockContexts = posts.map((post) => ({
+            postType: post.type,
+            postId: post.id,
+        }));
+
+        // NAJPROSTSZE - wszystkie posty jako preview
         return (
-            <div { ...blockProps }>
-                {/* Template do edycji */}
-                <div style={{
-                    padding: '10px',
-                    background: '#fff3cd',
-                    border: '2px dashed #856404',
-                    marginBottom: '15px'
-                }}>
-                    <div style={{fontSize: '11px', fontWeight: 'bold', marginBottom: '8px', color: '#856404'}}>
-                        ✏️ EDYTOR SZABLONU
-                    </div>
-                    <div { ...innerBlocksProps } />
+            <div {...blockProps}>
+                {/* Ukryty edytowalny szablon */}
+                <div style={{ display: 'none' }}>
+                    <SlideInnerBlocks style={style} />
                 </div>
                 
-                <div style={{
-                    padding: '10px',
-                    background: '#d1ecf1',
-                    border: '1px solid #bee5eb',
-                    marginBottom: '10px',
-                    fontSize: '11px',
-                    textAlign: 'center',
-                    color: '#0c5460'
-                }}>
-                    <strong>👇 PODGLĄD ({posts.length} produktów)</strong>
-                </div>
-                
-                {/* Renderujemy każdy post z AKTUALNYMI atrybutami i selekcją */}
-                { posts.map((post) => {
-                    const BlockEdit = wp.blockEditor.BlockEdit;
-                    
-                    return (
-                        <BlockContextProvider
-                            key={post.id}
-                            value={{
-                                postId: post.id,
-                                postType: post.type,
-                            }}
-                        >
-                            <div 
-                                className="arcanov-slider__admin__slide"
-                                style={{
-                                    ...style,
-                                    marginBottom: '15px',
-                                    border: '1px solid #e0e0e0',
-                                    padding: '10px',
-                                    cursor: 'pointer'
-                                }}
-                                data-post-id={post.id}
-                            >
-                                <div style={{
-                                    fontSize: '9px',
-                                    opacity: 0.6,
-                                    padding: '4px 8px',
-                                    background: '#2271b1',
-                                    color: 'white',
-                                    marginBottom: '8px'
-                                }}>
-                                    Post #{post.id}: {post.title?.rendered || 'Untitled'}
-                                </div>
-                                
-                                {/* Renderujemy z AKTUALNYMI atrybutami i handlerem kliknięcia */}
-                                { innerBlocks.map((block) => {
-                                    const currentBlock = blocksByClientId[block.clientId];
-                                    if (!currentBlock) return null;
-                                    
-                                    return (
-                                        <div
-                                            key={`${post.id}-${block.clientId}`}
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                selectBlock(block.clientId);
-                                            }}
-                                            style={{ position: 'relative' }}
-                                        >
-                                            <BlockEdit
-                                                name={currentBlock.name}
-                                                isSelected={false}
-                                                attributes={currentBlock.attributes}
-                                                setAttributes={() => {}}
-                                                clientId={block.clientId}
-                                                context={{
-                                                    postId: post.id,
-                                                    postType: post.type,
-                                                }}
-                                            />
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </BlockContextProvider>
-                    );
-                })}
+                {/* Wszystkie posty jako preview */}
+                {blockContexts && blockContexts.map((blockContext) => (
+                    <BlockContextProvider
+                        key={blockContext.postId}
+                        value={blockContext}
+                    >
+                        <MemoizedSlideBlockPreview
+                            blocks={blocks}
+                            blockContextId={blockContext.postId}
+                            style={style}
+                            setActiveBlockContextId={setActiveBlockContextId}
+                            isHidden={false}
+                        />
+                    </BlockContextProvider>
+                ))}
             </div>
         );
     },
     
     save({ attributes }) {
-        const style = attributes.style ? JSON.parse( attributes.style ) : {};
+        const style = attributes.style ? JSON.parse(attributes.style) : {};
 
         const blockProps = useBlockProps.save({
             className: "arcanov-slider__slide", 
@@ -240,9 +247,9 @@ registerBlockType( metadata.name, {
         const innerBlocksProps = useInnerBlocksProps.save({});
 
         return (
-            <div { ...blockProps }>
-                <div { ...innerBlocksProps } />
+            <div {...blockProps}>
+                <div {...innerBlocksProps} />
             </div>
         )
     }
-} )
+})
