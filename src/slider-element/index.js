@@ -16,7 +16,6 @@ import metadata from './block.json'
 
 
 function SlideInnerBlocks({ style, blockContext }) {
-    // FIX: Upewnij się, że opcje są puste lub zawierają layout, jeśli potrzebny
     const innerBlocksProps = useInnerBlocksProps(
         { 
             className: 'arcanov-slider__admin__slide',
@@ -65,24 +64,6 @@ const MemoizedSlideBlockPreview = memo(SlideBlockPreview);
 registerBlockType(metadata.name, {
     icon: icoSliderElement,
     
-    // UWAGA: Sprawdź w block.json czy nie masz providesContext: { postId: ... }. 
-    // Jeśli tak, może to kolidować z dynamicznym kontekstem poniżej.
-
-    // must be in block.json for dynamic context to work properly
-    // usesContext: [ 
-    //     'style',
-    //     'queryId',
-    //     'query',
-    //     'displayLayout',
-    //     'templateSlug',
-    //     'previewPostType'
-    // ],
-    
-    // providesContext: {
-    //     'postId': 'postId',
-    //     'postType': 'postType'
-    // },
-    
     edit(props) {
         const { 
             attributes, 
@@ -124,6 +105,7 @@ registerBlockType(metadata.name, {
                     taxQuery,
                     parents,
                     format,
+                    include, // Add include parameter!
                     ...restQueryArgs
                 } = query;
                 
@@ -133,7 +115,18 @@ registerBlockType(metadata.name, {
                     orderby: orderBy,
                 };
                 
-                if (perPage) queryArgs.per_page = perPage;
+                // Handle include parameter for selected posts
+                if (include && Array.isArray(include) && include.length > 0) {
+                    // If we have specific post IDs, use them
+                    queryArgs.include = include;
+                    queryArgs.orderby = 'include'; // Preserve order
+                    // Don't use offset/perPage when including specific posts
+                    delete queryArgs.offset;
+                } else {
+                    // Standard query parameters
+                    if (perPage) queryArgs.per_page = perPage;
+                }
+                
                 if (author) queryArgs.author = author;
                 if (search) queryArgs.search = search;
                 if (exclude?.length) queryArgs.exclude = exclude;
@@ -141,6 +134,12 @@ registerBlockType(metadata.name, {
                 if (format?.length) queryArgs.format = format;
                 
                 const usedPostType = previewPostType || postType || 'post';
+                
+                // console.log('Slider Query Args:', {
+                //     usedPostType,
+                //     queryArgs,
+                //     originalQuery: query
+                // });
                 
                 return {
                     posts: getEntityRecords('postType', usedPostType, {
@@ -179,26 +178,33 @@ registerBlockType(metadata.name, {
         }
 
         if (!posts.length) {
-            return <div {...blockProps}><p>Brak wyników.</p></div>;
+            // Show debug info when no posts found
+            const hasInclude = query.include && Array.isArray(query.include) && query.include.length > 0;
+            return (
+                <div {...blockProps}>
+                    <p>Brak wyników.</p>
+                    {hasInclude && (
+                        <p style={{fontSize: '12px', color: '#666'}}>
+                            Szukano postów z ID: {query.include.join(', ')}
+                        </p>
+                    )}
+                </div>
+            );
         }
 
         return (
             <div {...blockProps}>
                 {posts.map((post) => {
-                    // FIX: Tworzenie kontekstu
-                    // Upewniamy się, że ID jest liczbą (czasem bywa stringiem w zależności od API)
                     const blockContext = {
                         postType: post.type,
                         postId: post.id,
                     };
 
-                    // FIX: Logika aktywnego slajdu
-                    // Jeśli żaden nie jest wybrany, wybierz pierwszy
                     const isActive = blockContext.postId === (activeBlockContextId || posts[0]?.id);
 
                     return (
                         <BlockContextProvider
-                            key={post.id} // Klucz React musi być unikalny
+                            key={post.id}
                             value={blockContext}
                         >
                             {isActive ? (

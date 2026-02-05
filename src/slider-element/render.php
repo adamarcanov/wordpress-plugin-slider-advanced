@@ -49,16 +49,53 @@ $query_args = array(
     'orderby' => $query['orderBy'] ?? 'date',
 );
 
+// Handle include parameter for selected posts
+if (!empty($query['include']) && is_array($query['include'])) {
+    // Use specific post IDs
+    $query_args['post__in'] = array_map('intval', $query['include']);
+    $query_args['orderby'] = 'post__in'; // Preserve order
+    
+    // Remove pagination when using specific posts
+    unset($query_args['posts_per_page']);
+    unset($query_args['offset']);
+    
+    // Debug log
+    // error_log('[Slider Render] Using include IDs: ' . implode(', ', $query_args['post__in']));
+}
+
 // Dodatkowe parametry
 if (!empty($query['taxQuery'])) {
     $query_args['tax_query'] = $query['taxQuery'];
 }
 
+if (!empty($query['author'])) {
+    $query_args['author'] = $query['author'];
+}
+
+if (!empty($query['search'])) {
+    $query_args['s'] = $query['search'];
+}
+
+if (!empty($query['exclude']) && is_array($query['exclude'])) {
+    $query_args['post__not_in'] = array_map('intval', $query['exclude']);
+}
+
+// Debug log
+// error_log('[Slider Render] Final query args: ' . print_r($query_args, true));
+
 $loop = new WP_Query($query_args);
 
 if (!$loop->have_posts()) {
+    // Debug info when no posts found
+    $debug_info = '';
+    if (!empty($query['include'])) {
+        $debug_info = ' (szukano ID: ' . implode(', ', $query['include']) . ')';
+    }
+    // error_log('[Slider Render] No posts found' . $debug_info);
     return '';
 }
+
+// error_log('[Slider Render] Found ' . $loop->found_posts . ' posts');
 
 $output = '';
 
